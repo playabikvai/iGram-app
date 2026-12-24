@@ -1,0 +1,52 @@
+/**
+ * This is the source code of Cherrygram for Android.
+ *
+ * We do not and cannot prevent the use of our code,
+ * but be respectful and credit the original author.
+ *
+ * Copyright github.com/arsLan4k1390, 2022-2026.
+ *
+ * Licensed under the GNU GPL v. 3 or later, with the additional terms
+ * in ADDITIONAL_TERMS.md at the root of the repository.
+ */
+
+package uz.unnarsx.cherrygram.core.configs
+
+import android.app.Activity
+import android.content.SharedPreferences
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import org.telegram.messenger.ApplicationLoader
+import uz.unnarsx.cherrygram.core.firebase.FirebaseAnalyticsHelper
+import uz.unnarsx.cherrygram.preferences.boolean
+
+object CherrygramPrivacyConfig: CoroutineScope by CoroutineScope(
+    context = SupervisorJob() + Dispatchers.Default
+) {
+
+    private val sharedPreferences: SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
+
+    /** Privacy start */
+    var hideProxySponsor by sharedPreferences.boolean("SP_NoProxySponsor", true)
+    var googleAnalytics by sharedPreferences.boolean("SP_GoogleAnalytics1", true)
+    /** Privacy finish */
+
+    /** Passcode lock start */
+    var hideArchiveFromChatsList by sharedPreferences.boolean("SP_HideArchiveFromChatsList", false)
+    var askBiometricsToOpenArchive by sharedPreferences.boolean("SP_AskBiometricsToOpenArchive", false)
+    var askBiometricsToOpenEncrypted by sharedPreferences.boolean("SP_AskBiometricsToOpenEncrypted", false)
+    var askBiometricsToOpenChat by sharedPreferences.boolean("SP_AskBiometricsToOpenChat", false)
+    var askPasscodeBeforeDelete by sharedPreferences.boolean("SP_AskPinBeforeDelete", false)
+    var allowSystemPasscode by sharedPreferences.boolean("SP_AllowSystemPasscode", false)
+    /** Passcode lock finish */
+
+    /** Misc **/
+    var hideArchivedStories by sharedPreferences.boolean("CP_HideArchivedStories", false)
+    /** Misc **/
+
+    fun init() {
+        FirebaseAnalyticsHelper.trackEventWithEmptyBundle("cg_start")
+    }
+
+}

@@ -1,0 +1,130 @@
+/**
+ * This is the source code of Cherrygram for Android.
+ *
+ * We do not and cannot prevent the use of our code,
+ * but be respectful and credit the original author.
+ *
+ * Copyright github.com/arsLan4k1390, 2022-2026.
+ *
+ * Licensed under the GNU GPL v. 3 or later, with the additional terms
+ * in ADDITIONAL_TERMS.md at the root of the repository.
+ */
+
+package uz.unnarsx.cherrygram.preferences.helpers;
+
+import static org.telegram.messenger.LocaleController.getString;
+
+import android.content.Context;
+import android.widget.LinearLayout;
+
+import org.telegram.messenger.MediaDataController;
+import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.HeaderCell;
+import org.telegram.ui.Components.LayoutHelper;
+
+import uz.unnarsx.cherrygram.core.configs.CherrygramChatsConfig;
+import uz.unnarsx.cherrygram.preferences.cells.StickerSliderCell;
+
+public class AlertDialogSwitchers {
+
+    public static void showRecentEmojisAndStickers(BaseFragment fragment) {
+        if (fragment.getContext() == null) {
+            return;
+        }
+        Context context = fragment.getContext();
+        AlertDialog.Builder builder = new AlertDialog.Builder(context);
+        builder.setTitle(getString(R.string.CP_Slider_RecentEmojisAndStickers));
+
+        LinearLayout linearLayout = new LinearLayout(context);
+        linearLayout.setOrientation(LinearLayout.VERTICAL);
+
+        LinearLayout linearLayoutInviteContainer = new LinearLayout(context);
+        linearLayoutInviteContainer.setOrientation(LinearLayout.VERTICAL);
+        linearLayout.addView(linearLayoutInviteContainer, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+        int count = 2;
+        for (int a = 0; a < count; a++) {
+            HeaderCell headerCell = new HeaderCell(context, fragment.getResourceProvider());
+            StickerSliderCell stickerSliderCell = new StickerSliderCell(context, fragment.getResourceProvider());
+            StickerSliderCell.TGSLContract contract;
+            switch (a) {
+                case 0: {
+                    headerCell.setText(getString(R.string.Emoji), false);
+                    contract = new StickerSliderCell.TGSLContract() {
+                        @Override
+                        public void setValue(int value) {
+                            CherrygramChatsConfig.INSTANCE.setSlider_RecentEmojisAmplifier(value);
+                        }
+
+                        @Override
+                        public int getPreferenceValue() {
+                            return CherrygramChatsConfig.INSTANCE.getSlider_RecentEmojisAmplifier();
+                        }
+
+                        @Override
+                        public int getMin() {
+                            return 25;
+                        }
+
+                        @Override
+                        public int getMax() {
+                            return 80;
+                        }
+                    };
+                    contract.setValue(CherrygramChatsConfig.INSTANCE.getSlider_RecentEmojisAmplifier());
+                    stickerSliderCell.setContract(contract);
+                    break;
+                }
+                case 1: {
+                    headerCell.setText(getString(R.string.AccDescrStickers), false);
+                    contract = new StickerSliderCell.TGSLContract() {
+                        @Override
+                        public void setValue(int value) {
+                            CherrygramChatsConfig.INSTANCE.setSlider_RecentStickersAmplifier(value);
+                        }
+
+                        @Override
+                        public int getPreferenceValue() {
+                            return CherrygramChatsConfig.INSTANCE.getSlider_RecentStickersAmplifier();
+                        }
+
+                        @Override
+                        public int getMin() {
+                            return 10;
+                        }
+
+                        @Override
+                        public int getMax() {
+                            return 50;
+                        }
+                    };
+                    contract.setValue(CherrygramChatsConfig.INSTANCE.getSlider_RecentStickersAmplifier());
+                    stickerSliderCell.setContract(contract);
+                    break;
+                }
+            }
+            headerCell.setTag(a);
+            headerCell.setTextSize(16);
+            linearLayoutInviteContainer.addView(headerCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+
+            stickerSliderCell.setTag(a);
+            stickerSliderCell.setBackground(Theme.getSelectorDrawable(false));
+            linearLayoutInviteContainer.addView(stickerSliderCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
+        }
+        builder.setPositiveButton(getString(R.string.OK), (dialogInterface, i) -> {
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
+            fragment.getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, false, MediaDataController.TYPE_IMAGE);
+        });
+        builder.setOnDismissListener(dialog -> {
+            NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.emojiLoaded);
+            fragment.getNotificationCenter().postNotificationName(NotificationCenter.recentDocumentsDidLoad, false, MediaDataController.TYPE_IMAGE);
+        });
+        builder.setView(linearLayout);
+        fragment.showDialog(builder.create());
+    }
+
+}

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--iGram Ghost Mode-->
+    <string name="IG_GhostMode">حالت روح</string>
+    <string name="IG_GhostMode_Desc">بخوانید، بنویسید و استوری ببینید بدون این‌که کسی بفهمد. برای حساب فعلی اعمال می‌شود.</string>
+    <string name="IG_GhostReads">پنهان کردن تیک خوانده‌شدن</string>
+    <string name="IG_GhostReads_Desc">پیام‌ها، واکنش‌ها، منشن‌ها و پیام‌های صوتی برای فرستنده خوانده‌نشده می‌مانند</string>
+    <string name="IG_GhostTyping">پنهان کردن «در حال نوشتن»</string>
+    <string name="IG_GhostTyping_Desc">وضعیت «در حال نوشتن…» و ارسال فایل فرستاده نمی‌شود</string>
+    <string name="IG_GhostOffline">آفلاین ماندن</string>
+    <string name="IG_GhostOffline_Desc">هنگام استفاده از برنامه هرگز آنلاین دیده نمی‌شوید</string>
+    <string name="IG_GhostStories">پنهان کردن بازدید استوری</string>
+    <string name="IG_GhostStories_Desc">استوری‌ها را ببینید بی‌آن‌که در فهرست بینندگان باشید</string>
+    <string name="IG_GhostReadOnReply">خواندن هنگام پاسخ</string>
+    <string name="IG_GhostReadOnReply_Desc">وقتی در چتی پیام می‌فرستید، آن چت برای فرستنده خوانده‌شده می‌شود</string>
+    <string name="IG_GhostInfo">زمان «آخرین بازدید» تابع تنظیمات حریم خصوصی تلگرام است و ممکن است با ارسال پیام تغییر کند. چت‌های خوانده‌نشده ممکن است پس از همگام‌سازی دوباره خوانده‌نشده نشان داده شوند.</string>
+    <string name="IG_GhostOn">حالت روح روشن شد</string>
+    <string name="IG_GhostOff">حالت روح خاموش شد</string>
+    <string name="IG_GhostOnlineDelay">آنلاین با تأخیر</string>
+    <string name="IG_Off">خاموش</string>
+    <string name="IG_Trash">پیام‌های حذف‌شده</string>
+    <string name="IG_TrashKeep">نگه‌داشتن پیام‌های حذف‌شده</string>
+    <string name="IG_TrashKeep_Desc">پیام‌هایی که در چت‌های بازشده حذف می‌شوند روی همین دستگاه نگه داشته می‌شوند</string>
+    <string name="IG_TrashOpen">سطل زباله</string>
+    <string name="IG_TrashMine">شامل حذف‌های خودم</string>
+    <string name="IG_TrashMine_Desc">پیام‌هایی را که خودتان حذف می‌کنید هم نگه دار</string>
+    <string name="IG_TrashGroups">شامل گروه‌ها و کانال‌ها</string>
+    <string name="IG_TrashGroups_Desc">پیام‌های حذف‌شده در گروه‌ها و کانال‌ها هم نگه داشته شوند</string>
+    <string name="IG_TrashDays">نگه‌داری به مدت</string>
+    <string name="IG_TrashInfo">فقط پیام‌هایی که قبلاً روی این دستگاه بارگیری شده‌اند نگه داشته می‌شوند. پیام حذف‌شده برای دیگران قابل بازگرداندن نیست، چون روی سرور تلگرام دیگر وجود ندارد. چیزی به سرور فرستاده نمی‌شود.</string>
+    <string name="IG_TrashEmpty">سطل زباله خالی است</string>
+    <string name="IG_TrashEmptyAll">خالی کردن سطل زباله</string>
+    <string name="IG_TrashEmptyConfirm">همهٔ پیام‌های نگه‌داشته‌شدهٔ این حساب برای همیشه حذف شوند؟</string>
+    <string name="IG_TrashByThem">حذف‌شده توسط طرف مقابل</string>
+    <string name="IG_TrashByMe">حذف‌شده توسط شما</string>
+    <string name="IG_TrashCopy">کپی متن</string>
+    <string name="IG_TrashSave">ذخیره در پیام‌های ذخیره‌شده</string>
+    <string name="IG_TrashDelete">حذف برای همیشه</string>
+    <string name="IG_TrashSaved">در پیام‌های ذخیره‌شده ذخیره شد</string>
+    <string name="IG_TrashRestoreNote">این پیام روی سرورهای تلگرام حذف شده و آن‌جا قابل بازگرداندن نیست؛ فقط نسخهٔ روی این دستگاه باقی مانده است.</string>
+    <string name="IG_TrashMedia">رسانه</string>
+    <!--iGram Ghost Mode-->
+</resources>

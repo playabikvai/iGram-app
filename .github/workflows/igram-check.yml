@@ -1,0 +1,88 @@
+name: iGram compile check
+
+on:
+  push:
+    branches: [igram-wip]
+  workflow_dispatch:
+    inputs:
+      assemble:
+        description: 'Full assembleAfatDebug (packages resources, fonts, native) without publishing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: igramcheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk/2* /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL || true
+          df -h /
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Generate build configuration
+        env:
+          EXTRA_KT: ${{ secrets.EXTRA_KT }}
+          TG_APP_ID: ${{ secrets.TG_APP_ID || secrets.TELEGRAM_API_ID }}
+          TG_APP_HASH: ${{ secrets.TG_APP_HASH || secrets.TELEGRAM_API_HASH }}
+          SMS_HASH: ${{ secrets.SMS_HASH }}
+          EXTRA_KT_ARRAYS: ${{ secrets.EXTRA_KT_ARRAYS }}
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 Tools/generate-extra.py
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          raw_config = os.environ.get("GOOGLE_SERVICES_JSON", "")
+          if not raw_config:
+              raise SystemExit("Set GOOGLE_SERVICES_JSON for ply.igram.co.")
+          try:
+              firebase = json.loads(raw_config)
+          except json.JSONDecodeError:
+              raise SystemExit("GOOGLE_SERVICES_JSON must contain valid JSON.") from None
+          clients = firebase.get("client", [])
+          if not any(
+              client.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              == "ply.igram.co" for client in clients
+          ):
+              raise SystemExit("GOOGLE_SERVICES_JSON has no client for ply.igram.co.")
+          for module in ("TMessagesProj", "TMessagesProj_App"):
+              Path(module, "google-services.json").write_text(raw_config, encoding="utf-8")
+          PY
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android build tools
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Compile sources (no native, no publish)
+        if: ${{ !inputs.assemble }}
+        run: bash gradlew :TMessagesProj:compileDebugJavaWithJavac --continue
+
+      - name: Full debug assemble (no publish)
+        if: ${{ inputs.assemble }}
+        run: |
+          bash gradlew :TMessagesProj_App:assembleAfatDebug
+          ls -la TMessagesProj_App/build/outputs/apk/afat/debug/
