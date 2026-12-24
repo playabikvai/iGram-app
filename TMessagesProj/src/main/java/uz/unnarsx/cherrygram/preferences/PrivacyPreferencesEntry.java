@@ -75,6 +75,7 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
     private final int trashMineRow = 1712;
     private final int trashGroupsRow = 1713;
     private final int trashDaysRow = 1714;
+    private final int trashShowInChatRow = 1715;
 
     private boolean expandedBiometricSection = false;
 
@@ -127,6 +128,8 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
                     .setChecked(ply.igram.trash.IGramTrash.get(acc, ply.igram.trash.IGramTrash.MINE)));
             items.add(SettingsHelper.asSwitchCG(trashGroupsRow, getString(R.string.IG_TrashGroups), getString(R.string.IG_TrashGroups_Desc))
                     .setChecked(ply.igram.trash.IGramTrash.get(acc, ply.igram.trash.IGramTrash.GROUPS)));
+            items.add(SettingsHelper.asSwitchCG(trashShowInChatRow, getString(R.string.IG_TrashShowInChat), getString(R.string.IG_TrashShowInChat_Desc))
+                    .setChecked(ply.igram.trash.IGramTrash.get(acc, ply.igram.trash.IGramTrash.SHOW_IN_CHAT)));
             items.add(UItem.asButton(trashDaysRow, R.drawable.msg_autodelete, getString(R.string.IG_TrashDays), igramDaysText(ply.igram.trash.IGramTrash.getDays(acc))));
         }
         items.add(UItem.asShadow(getString(R.string.IG_TrashInfo)));
@@ -256,6 +259,12 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
                         SettingsHelper.updateButtonValue(view, igramDaysText(options[which]).toString());
                     })
                     .show();
+            return;
+        }
+        if (item.id == trashShowInChatRow) {
+            final boolean value = !ply.igram.trash.IGramTrash.get(currentAccount, ply.igram.trash.IGramTrash.SHOW_IN_CHAT);
+            ply.igram.trash.IGramTrash.set(currentAccount, ply.igram.trash.IGramTrash.SHOW_IN_CHAT, value);
+            SettingsHelper.updateCheckState(view, value);
             return;
         }
         if (item.id >= trashEnabledRow && item.id <= trashGroupsRow) {

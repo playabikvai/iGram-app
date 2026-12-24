@@ -4,6 +4,14 @@
  * Capture: MessagesStorage.markMessagesAsDeletedInternal calls capture() right before Telegram deletes rows from
  * messages_v2. The rows are read there (that thread already works on the database) and written to a separate
  * per-account SQLite file (igram_trash_<account>.db) on a background queue. Nothing is ever sent to the server.
+ *
+ * v2: every message type is kept, timed / view-once ones too, as the full serialized TLRPC.Message. A media file that
+ * is on the device when the message goes away is copied to files/igram_trash/<account>/. Timed (TTL) media is also
+ * captured when it arrives: its download is started right away (no viewing, no read receipt) and the file is copied
+ * once loaded, so it survives the timer. Media that never reached the device can't be recovered.
+ * "Show deleted messages in chats": messages deleted by others stay in the open chat with a trash mark, and are put
+ * back from this database when the chat history is loaded again (the Telegram database itself is left as Telegram
+ * keeps it, so unread counters and dialog previews are unaffected).
  */
 package ply.igram.trash;
 
@@ -15,7 +23,11 @@ import android.database.sqlite.SQLiteDatabase;
 import android.text.TextUtils;
 
 import org.telegram.SQLite.SQLiteCursor;
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLoader;
+import org.telegram.messenger.ImageLocation;
+import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.DispatchQueue;
 import org.telegram.messenger.FileLog;
@@ -27,7 +39,11 @@ import org.telegram.tgnet.SerializedData;
 import org.telegram.tgnet.TLRPC;
 
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.Locale;
@@ -37,6 +53,8 @@ public final class IGramTrash {
     public static final String ENABLED = "enabled";
     public static final String MINE = "mine";
     public static final String GROUPS = "groups";
+    public static final String SHOW_IN_CHAT = "show_in_chat";
+    private static final long MAX_MEDIA_COPY = 300L * 1024 * 1024;
     public static final int DEFAULT_DAYS = 30;
     public static final int[] DAYS_OPTIONS = {1, 3, 7, 14, 30, 60, 90, 180, 365};
     private static final int MAX_ROWS = 10000;
@@ -56,6 +74,8 @@ public final class IGramTrash {
     private static final SQLiteDatabase[] dbs = new SQLiteDatabase[UserConfig.MAX_ACCOUNT_COUNT];
     private static final boolean[] cleaned = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
     private static final LinkedHashSet<String> mine = new LinkedHashSet<>();
+    /** Like {@link #mine}, but not consumed by capture: ChatActivity asks it after the storage thread took the entry. */
+    private static final LinkedHashSet<String> mineRecent = new LinkedHashSet<>();
 
     private IGramTrash() {
     }
@@ -68,7 +88,7 @@ public final class IGramTrash {
 
     public static boolean get(int account, String option) {
         try {
-            return prefs().getBoolean(option + "_" + account, true);
+            return prefs().getBoolean(option + "_" + account, !SHOW_IN_CHAT.equals(option));
         } catch (Throwable e) {
             return false;
         }
@@ -94,8 +114,11 @@ public final class IGramTrash {
     // ---- who deleted ------------------------------------------------------------------------------
 
     /** MessagesController.deleteMessages: these ids are being deleted by the user. */
+    /** Set by MessagesController while a timer (self-destruct / auto-delete) removes messages. */
+    public static volatile boolean expiring;
+
     public static void noteMine(int account, long dialogId, ArrayList<Integer> ids) {
-        if (ids == null || ids.isEmpty()) {
+        if (expiring || ids == null || ids.isEmpty()) {
             return;
         }
         synchronized (mine) {
@@ -104,9 +127,15 @@ public final class IGramTrash {
                 if (mid == null) continue;
                 mine.add(account + "_" + dialogId + "_" + mid);
                 mine.add(account + "_0_" + mid);
+                mineRecent.add(account + "_" + mid);
             }
             while (mine.size() > 4000) {
                 final Iterator<String> it = mine.iterator();
+                it.next();
+                it.remove();
+            }
+            while (mineRecent.size() > 2000) {
+                final Iterator<String> it = mineRecent.iterator();
                 it.next();
                 it.remove();
             }
@@ -122,6 +151,13 @@ public final class IGramTrash {
         }
     }
 
+    /** True when the user deleted this message id recently from this device. */
+    public static boolean wasMine(int account, int mid) {
+        synchronized (mine) {
+            return mineRecent.contains(account + "_" + mid);
+        }
+    }
+
     // ---- capture ----------------------------------------------------------------------------------
 
     private static final class Row {
@@ -129,6 +165,7 @@ public final class IGramTrash {
         int mid, date, mediaType;
         boolean byMe;
         String text;
+        String mediaPath;
         byte[] data;
     }
 
@@ -154,10 +191,10 @@ public final class IGramTrash {
             while (cursor.next()) {
                 final long uid = cursor.longValue(0);
                 final int mid = cursor.intValue(2);
-                if (mid <= 0 || DialogObject.isEncryptedDialog(uid)) {
+                if (mid == 0) {
                     continue;
                 }
-                if (!keepGroups && uid < 0) {
+                if (!keepGroups && DialogObject.isChatDialog(uid)) {
                     continue;
                 }
                 final boolean byMe = takeMine(account, dialogId, uid, mid);
@@ -180,9 +217,7 @@ public final class IGramTrash {
                 if (message == null || message instanceof TLRPC.TL_messageService || message instanceof TLRPC.TL_messageEmpty) {
                     continue;
                 }
-                if (message.ttl_period > 0 || message.ttl > 0 || (message.media != null && message.media.ttl_seconds > 0)) {
-                    continue; // self-destructing / auto-delete messages are respected and never kept
-                }
+                message.dialog_id = uid;
                 final Row row = new Row();
                 row.dialogId = uid;
                 row.mid = mid;
@@ -191,6 +226,8 @@ public final class IGramTrash {
                 row.fromId = message.from_id != null ? DialogObject.getPeerDialogId(message.from_id) : uid;
                 row.text = message.message != null ? message.message : "";
                 row.mediaType = mediaType(message);
+                // copy now: Telegram deletes the media file right after this method returns
+                row.mediaPath = copyMediaOf(account, message, uid, mid);
                 try {
                     final SerializedData sd = new SerializedData(message.getObjectSize());
                     message.serializeToStream(sd);
@@ -229,10 +266,28 @@ public final class IGramTrash {
                     cv.put("by_me", r.byMe ? 1 : 0);
                     cv.put("text", r.text);
                     cv.put("media", r.mediaType);
+                    cv.put("timed", 0);
+                    cv.put("deleted", 1);
                     if (r.data != null) {
                         cv.put("data", r.data);
                     }
-                    db.insertWithOnConflict("trash", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                    if (r.mediaPath != null) {
+                        cv.put("media_path", r.mediaPath);
+                    }
+                    final long inserted = db.insertWithOnConflict("trash", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                    if (inserted == -1) {
+                        // kept earlier as timed media: now it is really deleted; keep the data captured on arrival
+                        final ContentValues up = new ContentValues();
+                        up.put("deleted", 1);
+                        up.put("deleted_at", deletedAt);
+                        up.put("by_me", r.byMe ? 1 : 0);
+                        db.update("trash", up, "dialog_id = ? AND mid = ? AND deleted = 0", new String[]{String.valueOf(r.dialogId), String.valueOf(r.mid)});
+                        if (r.mediaPath != null) {
+                            final ContentValues mp = new ContentValues();
+                            mp.put("media_path", r.mediaPath);
+                            db.update("trash", mp, "dialog_id = ? AND mid = ? AND media_path IS NULL", new String[]{String.valueOf(r.dialogId), String.valueOf(r.mid)});
+                        }
+                    }
                 }
                 db.setTransactionSuccessful();
             } catch (Throwable e) {
@@ -270,7 +325,7 @@ public final class IGramTrash {
 
     // ---- storage ----------------------------------------------------------------------------------
 
-    private static SQLiteDatabase db(int account) {
+    private static synchronized SQLiteDatabase db(int account) {
         if (account < 0 || account >= dbs.length) {
             return null;
         }
@@ -282,6 +337,13 @@ public final class IGramTrash {
             final SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(file, null);
             db.execSQL("CREATE TABLE IF NOT EXISTS trash (id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER, mid INTEGER, from_id INTEGER, date INTEGER, deleted_at INTEGER, by_me INTEGER, text TEXT, media INTEGER, data BLOB, UNIQUE(dialog_id, mid))");
             db.execSQL("CREATE INDEX IF NOT EXISTS trash_deleted ON trash(deleted_at)");
+            if (db.getVersion() < 2) {
+                try { db.execSQL("ALTER TABLE trash ADD COLUMN media_path TEXT"); } catch (Throwable ignore) { }
+                try { db.execSQL("ALTER TABLE trash ADD COLUMN timed INTEGER DEFAULT 0"); } catch (Throwable ignore) { }
+                try { db.execSQL("ALTER TABLE trash ADD COLUMN deleted INTEGER DEFAULT 1"); } catch (Throwable ignore) { }
+                db.execSQL("CREATE INDEX IF NOT EXISTS trash_dialog ON trash(dialog_id, mid)");
+                db.setVersion(2);
+            }
             dbs[account] = db;
             return db;
         } catch (Throwable e) {
@@ -297,14 +359,413 @@ public final class IGramTrash {
         }
         try {
             final int border = (int) (System.currentTimeMillis() / 1000) - getDays(account) * 86400;
-            db.execSQL("DELETE FROM trash WHERE deleted_at < " + border);
-            db.execSQL("DELETE FROM trash WHERE id NOT IN (SELECT id FROM trash ORDER BY id DESC LIMIT " + MAX_ROWS + ")");
+            final String where = "deleted_at < " + border + " OR id NOT IN (SELECT id FROM trash ORDER BY id DESC LIMIT " + MAX_ROWS + ")";
+            deleteFilesWhere(db, where, null);
+            db.execSQL("DELETE FROM trash WHERE " + where);
         } catch (Throwable e) {
             FileLog.e(e);
         }
     }
 
-    // ---- reading (for the Trash screen) -----------------------------------------------------------
+    // ---- media files ------------------------------------------------------------------------------
+
+    private static File mediaDir(int account) {
+        final File dir = new File(new File(ApplicationLoader.getFilesDirFixed(), "igram_trash"), String.valueOf(account));
+        if (!dir.exists()) {
+            dir.mkdirs();
+        }
+        return dir;
+    }
+
+    /** Copies the message's media file, when it is on the device, into the trash folder. Any thread; returns the copy or null. */
+    static String copyMediaOf(int account, TLRPC.Message message, long dialogId, int mid) {
+        if (message == null || message.media == null || message.media instanceof TLRPC.TL_messageMediaEmpty) {
+            return null;
+        }
+        try {
+            File src = null;
+            if (!TextUtils.isEmpty(message.attachPath)) {
+                final File f = new File(message.attachPath);
+                if (f.exists() && f.length() > 0) {
+                    src = f;
+                }
+            }
+            if (src == null) {
+                final FileLoader loader = FileLoader.getInstance(account);
+                File f = loader.getPathToMessage(message, false, false);
+                if (f == null || !f.exists() || f.length() == 0) {
+                    f = loader.getPathToMessage(message, true, false);
+                }
+                if (f != null && f.exists() && f.length() > 0) {
+                    src = f;
+                }
+            }
+            if (src == null) {
+                return null;
+            }
+            return copyFile(account, src, dialogId, mid);
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private static String copyFile(int account, File src, long dialogId, int mid) {
+        if (src == null || !src.exists() || src.length() <= 0 || src.length() > MAX_MEDIA_COPY) {
+            return null;
+        }
+        final File dst = new File(mediaDir(account), dialogId + "_" + mid + "_" + src.getName());
+        if (dst.exists() && dst.length() == src.length()) {
+            return dst.getAbsolutePath();
+        }
+        try {
+            android.system.Os.link(src.getAbsolutePath(), dst.getAbsolutePath()); // instant when on the same volume
+            return dst.getAbsolutePath();
+        } catch (Throwable ignore) {
+        }
+        FileInputStream in = null;
+        FileOutputStream out = null;
+        try {
+            in = new FileInputStream(src);
+            out = new FileOutputStream(dst);
+            final byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            out.flush();
+            return dst.getAbsolutePath();
+        } catch (Throwable e) {
+            FileLog.e(e);
+            try {
+                dst.delete();
+            } catch (Throwable ignore2) {
+            }
+            return null;
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignore) { }
+            try { if (out != null) out.close(); } catch (Throwable ignore) { }
+        }
+    }
+
+    private static void deleteFilesWhere(SQLiteDatabase db, String where, String[] args) {
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT media_path FROM trash WHERE (" + where + ") AND media_path IS NOT NULL", args);
+            while (c.moveToNext()) {
+                final String path = c.getString(0);
+                if (path != null) {
+                    try {
+                        new File(path).delete();
+                    } catch (Throwable ignore) {
+                    }
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+    }
+
+    // ---- timed (self-destructing / view-once) messages: kept when they arrive ---------------------
+
+    private static final HashMap<String, long[]> pendingLoads = new HashMap<>(); // UI thread only
+    private static final boolean[] observing = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
+
+    private static final NotificationCenter.NotificationCenterDelegate fileObserver = (id, account, args) -> {
+        if (id != NotificationCenter.fileLoaded || args == null || args.length < 2 || !(args[0] instanceof String) || !(args[1] instanceof File)) {
+            return;
+        }
+        final long[] key = pendingLoads.remove(account + "_" + args[0]);
+        if (key == null) {
+            return;
+        }
+        final File file = (File) args[1];
+        queue.postRunnable(() -> {
+            final String path = copyFile(account, file, key[0], (int) key[1]);
+            if (path == null) {
+                return;
+            }
+            final SQLiteDatabase db = db(account);
+            if (db == null) {
+                return;
+            }
+            try {
+                final ContentValues cv = new ContentValues();
+                cv.put("media_path", path);
+                db.update("trash", cv, "dialog_id = ? AND mid = ?", new String[]{String.valueOf(key[0]), String.valueOf(key[1])});
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        });
+    };
+
+    private static boolean isTimed(TLRPC.Message m) {
+        return m != null && (m.media != null && m.media.ttl_seconds > 0 || DialogObject.isEncryptedDialog(m.dialog_id) && m.ttl > 0);
+    }
+
+    /**
+     * MessagesController.updateInterfaceWithMessages (UI thread): new incoming messages. Timed ones are stored right
+     * away and their media download is started, without opening them, so nothing is reported as viewed.
+     */
+    public static void onNewMessages(int account, ArrayList<MessageObject> messages) {
+        if (messages == null || messages.isEmpty() || account < 0 || account >= observing.length || !get(account, ENABLED)) {
+            return;
+        }
+        try {
+            for (int i = 0; i < messages.size(); i++) {
+                final MessageObject mo = messages.get(i);
+                if (mo == null || mo.messageOwner == null || mo.isOut() || mo.getId() == 0 || !isTimed(mo.messageOwner)) {
+                    continue;
+                }
+                final TLRPC.Message m = mo.messageOwner;
+                final long dialogId = mo.getDialogId();
+                if (DialogObject.isChatDialog(dialogId) && !get(account, GROUPS)) {
+                    continue;
+                }
+                final int mid = mo.getId();
+                final byte[] data;
+                try {
+                    final SerializedData sd = new SerializedData(m.getObjectSize());
+                    m.serializeToStream(sd);
+                    data = sd.toByteArray();
+                    sd.cleanup();
+                } catch (Throwable e) {
+                    continue;
+                }
+                final long fromId = m.from_id != null ? DialogObject.getPeerDialogId(m.from_id) : dialogId;
+                final String text = m.message != null ? m.message : "";
+                final int media = mediaType(m);
+                final int date = m.date;
+                final File existing = m.media != null ? FileLoader.getInstance(account).getPathToMessage(m) : null;
+                queue.postRunnable(() -> {
+                    final SQLiteDatabase db = db(account);
+                    if (db == null) {
+                        return;
+                    }
+                    try {
+                        final ContentValues cv = new ContentValues();
+                        cv.put("dialog_id", dialogId);
+                        cv.put("mid", mid);
+                        cv.put("from_id", fromId);
+                        cv.put("date", date);
+                        cv.put("deleted_at", (int) (System.currentTimeMillis() / 1000));
+                        cv.put("by_me", 0);
+                        cv.put("text", text);
+                        cv.put("media", media);
+                        cv.put("data", data);
+                        cv.put("timed", 1);
+                        cv.put("deleted", 0);
+                        if (existing != null && existing.exists()) {
+                            final String path = copyFile(account, existing, dialogId, mid);
+                            if (path != null) {
+                                cv.put("media_path", path);
+                            }
+                        }
+                        db.insertWithOnConflict("trash", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                    } catch (Throwable e) {
+                        FileLog.e(e);
+                    }
+                });
+                if (m.media != null && (existing == null || !existing.exists())) {
+                    startDownload(account, mo, dialogId, mid);
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    private static void startDownload(int account, MessageObject mo, long dialogId, int mid) {
+        final TLRPC.Message m = mo.messageOwner;
+        final String name = FileLoader.getMessageFileName(m);
+        if (TextUtils.isEmpty(name)) {
+            return;
+        }
+        if (!observing[account]) {
+            observing[account] = true;
+            NotificationCenter.getInstance(account).addObserver(fileObserver, NotificationCenter.fileLoaded);
+        }
+        pendingLoads.put(account + "_" + name, new long[]{dialogId, mid});
+        final FileLoader loader = FileLoader.getInstance(account);
+        if (m.media instanceof TLRPC.TL_messageMediaPhoto && m.media.photo != null) {
+            final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(m.media.photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
+            if (size != null) {
+                loader.loadFile(ImageLocation.getForPhoto(size, m.media.photo), mo, "jpg", FileLoader.PRIORITY_HIGH, 1);
+            }
+        } else if (m.media instanceof TLRPC.TL_messageMediaDocument && m.media.document != null) {
+            loader.loadFile(m.media.document, mo, FileLoader.PRIORITY_HIGH, 1);
+        }
+    }
+
+    // ---- show deleted messages in chats -----------------------------------------------------------
+
+    public static boolean showInChat(int account) {
+        return get(account, ENABLED) && get(account, SHOW_IN_CHAT);
+    }
+
+    /**
+     * Turns a stored row into a displayable Message: timers removed (view-once is viewable, no countdown) and the kept
+     * media file put back where Telegram's cells look for it, so photos, videos and voice play from it. Any thread.
+     */
+    static TLRPC.Message toMessage(int account, long dialogId, byte[] data, String mediaPath) {
+        if (data == null) {
+            return null;
+        }
+        try {
+            final SerializedData sd = new SerializedData(data);
+            final TLRPC.Message m = TLRPC.Message.TLdeserialize(sd, sd.readInt32(false), false);
+            sd.cleanup();
+            if (m == null) {
+                return null;
+            }
+            m.dialog_id = dialogId;
+            m.ttl = 0;
+            m.destroyTime = 0;
+            m.destroyTimeMillis = 0;
+            m.media_unread = false;
+            m.unread = false;
+            if (m.media != null) {
+                m.media.ttl_seconds = 0;
+                m.media.flags &= ~4;
+                if (!TextUtils.isEmpty(mediaPath)) {
+                    final File kept = new File(mediaPath);
+                    if (kept.exists()) {
+                        try {
+                            final File target = FileLoader.getInstance(account).getPathToMessage(m, false, false);
+                            if (target != null && !TextUtils.isEmpty(target.getName()) && !target.exists()) {
+                                final File parent = target.getParentFile();
+                                if (parent != null && (parent.exists() || parent.mkdirs())) {
+                                    copyPlain(kept, target);
+                                }
+                            }
+                        } catch (Throwable ignore) {
+                        }
+                        m.attachPath = mediaPath;
+                    }
+                }
+            }
+            return m;
+        } catch (Throwable e) {
+            FileLog.e(e);
+            return null;
+        }
+    }
+
+    private static void copyPlain(File src, File dst) {
+        FileInputStream in = null;
+        FileOutputStream out = null;
+        try {
+            in = new FileInputStream(src);
+            out = new FileOutputStream(dst);
+            final byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+        } catch (Throwable e) {
+            try {
+                dst.delete();
+            } catch (Throwable ignore) {
+            }
+        } finally {
+            try { if (in != null) in.close(); } catch (Throwable ignore) { }
+            try { if (out != null) out.close(); } catch (Throwable ignore) { }
+        }
+    }
+
+    /**
+     * MessagesController.processLoadedMessages (background thread, before the UI gets the page): puts messages
+     * deleted by others back into a loaded page of a regular chat history, marked {@link MessageObject#igramDeleted}.
+     * Only ids inside the page's range (or newer, for the newest page) are added, in id order.
+     */
+    public static void injectKept(int account, long dialogId, ArrayList<MessageObject> objects, boolean newestPage) {
+        if (objects == null || dialogId == 0 || DialogObject.isEncryptedDialog(dialogId) || !showInChat(account)) {
+            return;
+        }
+        int lo = Integer.MAX_VALUE, hi = 0;
+        final HashSet<Integer> present = new HashSet<>();
+        for (int i = 0; i < objects.size(); i++) {
+            final int id = objects.get(i).getId();
+            if (id > 0) {
+                lo = Math.min(lo, id);
+                hi = Math.max(hi, id);
+                present.add(id);
+            }
+        }
+        if (hi == 0) {
+            return;
+        }
+        if (newestPage) {
+            hi = Integer.MAX_VALUE;
+        }
+        final SQLiteDatabase db = db(account);
+        if (db == null) {
+            return;
+        }
+        final ArrayList<MessageObject> add = new ArrayList<>();
+        Cursor c = null;
+        try {
+            c = db.rawQuery("SELECT mid, data, media_path FROM trash WHERE dialog_id = ? AND deleted = 1 AND by_me = 0 AND mid > ? AND mid < ? ORDER BY mid DESC LIMIT 200",
+                    new String[]{String.valueOf(dialogId), String.valueOf(lo), String.valueOf(hi)});
+            while (c.moveToNext()) {
+                final int mid = c.getInt(0);
+                if (present.contains(mid)) {
+                    continue;
+                }
+                final TLRPC.Message m = toMessage(account, dialogId, c.getBlob(1), c.getString(2));
+                if (m == null || m.id != mid) {
+                    continue;
+                }
+                final MessageObject mo = new MessageObject(account, m, true, true);
+                mo.igramDeleted = true;
+                add.add(mo);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        } finally {
+            if (c != null) {
+                c.close();
+            }
+        }
+        for (int i = 0; i < add.size(); i++) {
+            final MessageObject mo = add.get(i);
+            final int id = mo.getId();
+            int pos = objects.size();
+            for (int j = 0; j < objects.size(); j++) {
+                final int other = objects.get(j).getId();
+                if (other > 0 && other < id) {
+                    pos = j;
+                    break;
+                }
+            }
+            objects.add(pos, mo);
+        }
+    }
+
+    // ---- reading (for the Trash screens) ----------------------------------------------------------
+
+    public static final int SORT_NEWEST_DELETION = 0;
+    public static final int SORT_OLDEST_DELETION = 1;
+    public static final int SORT_SENT_DATE = 2;
+    public static final int SORT_MOST_MESSAGES = 3;
+
+    /** One row of the Trash main screen: a dialog that has kept messages. */
+    public static final class DialogSummary {
+        public long dialogId;
+        public int count;
+        public int lastDeletedAt;
+        public int firstDeletedAt;
+        public int lastSentDate;
+        public String lastText;
+        public int lastMedia;
+        public boolean lastByMe;
+        public boolean lastTimed;
+        public String allText; // lowercased texts, for search
+    }
 
     public static final class Item {
         public long rowId;
@@ -314,24 +775,84 @@ public final class IGramTrash {
         public int date;
         public int deletedAt;
         public boolean byMe;
+        public boolean timed;
+        public boolean deleted;
         public String text;
         public int media;
+        public String mediaPath;
+        public TLRPC.Message message;
     }
 
     public interface Callback<T> {
         void run(T value);
     }
 
-    /** Loads the newest items (off the UI thread); the callback runs on the UI thread. */
-    public static void load(int account, Callback<ArrayList<Item>> callback) {
+    public static void loadDialogs(int account, int sort, Callback<ArrayList<DialogSummary>> callback) {
+        queue.postRunnable(() -> {
+            final ArrayList<DialogSummary> list = new ArrayList<>();
+            final SQLiteDatabase db = db(account);
+            if (db != null) {
+                Cursor c = null;
+                try {
+                    clean(account);
+                    final String order;
+                    switch (sort) {
+                        case SORT_OLDEST_DELETION: order = "MIN(deleted_at) ASC"; break;
+                        case SORT_SENT_DATE: order = "MAX(date) DESC"; break;
+                        case SORT_MOST_MESSAGES: order = "COUNT(*) DESC, MAX(deleted_at) DESC"; break;
+                        default: order = "MAX(deleted_at) DESC"; break;
+                    }
+                    c = db.rawQuery("SELECT dialog_id, COUNT(*), MAX(deleted_at), MIN(deleted_at), MAX(date), MAX(id), GROUP_CONCAT(LOWER(text), ' ') FROM trash GROUP BY dialog_id ORDER BY " + order, null);
+                    final ArrayList<Long> lastIds = new ArrayList<>();
+                    while (c.moveToNext()) {
+                        final DialogSummary d = new DialogSummary();
+                        d.dialogId = c.getLong(0);
+                        d.count = c.getInt(1);
+                        d.lastDeletedAt = c.getInt(2);
+                        d.firstDeletedAt = c.getInt(3);
+                        d.lastSentDate = c.getInt(4);
+                        d.allText = c.getString(6);
+                        lastIds.add(c.getLong(5));
+                        list.add(d);
+                    }
+                    c.close();
+                    c = null;
+                    for (int i = 0; i < list.size(); i++) {
+                        final Cursor l = db.rawQuery("SELECT text, media, by_me, timed FROM trash WHERE id = ?", new String[]{String.valueOf(lastIds.get(i))});
+                        try {
+                            if (l.moveToNext()) {
+                                final DialogSummary d = list.get(i);
+                                d.lastText = l.getString(0);
+                                d.lastMedia = l.getInt(1);
+                                d.lastByMe = l.getInt(2) != 0;
+                                d.lastTimed = l.getInt(3) != 0;
+                            }
+                        } finally {
+                            l.close();
+                        }
+                    }
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                } finally {
+                    if (c != null) {
+                        c.close();
+                    }
+                }
+            }
+            AndroidUtilities.runOnUIThread(() -> callback.run(list));
+        });
+    }
+
+    /** Every kept message of one dialog, oldest first, with its Message rebuilt for display. */
+    public static void loadDialog(int account, long dialogId, Callback<ArrayList<Item>> callback) {
         queue.postRunnable(() -> {
             final ArrayList<Item> list = new ArrayList<>();
             final SQLiteDatabase db = db(account);
             if (db != null) {
                 Cursor c = null;
                 try {
-                    clean(account);
-                    c = db.rawQuery("SELECT id, dialog_id, from_id, mid, date, deleted_at, by_me, text, media FROM trash ORDER BY deleted_at DESC, id DESC LIMIT 2000", null);
+                    c = db.rawQuery("SELECT id, dialog_id, from_id, mid, date, deleted_at, by_me, text, media, data, media_path, timed, deleted FROM trash WHERE dialog_id = ? ORDER BY date ASC, mid ASC LIMIT 3000",
+                            new String[]{String.valueOf(dialogId)});
                     while (c.moveToNext()) {
                         final Item it = new Item();
                         it.rowId = c.getLong(0);
@@ -343,6 +864,10 @@ public final class IGramTrash {
                         it.byMe = c.getInt(6) != 0;
                         it.text = c.getString(7);
                         it.media = c.getInt(8);
+                        it.mediaPath = c.getString(10);
+                        it.timed = !c.isNull(11) && c.getInt(11) != 0;
+                        it.deleted = c.isNull(12) || c.getInt(12) != 0;
+                        it.message = toMessage(account, it.dialogId, c.getBlob(9), it.mediaPath);
                         list.add(it);
                     }
                 } catch (Throwable e) {
@@ -353,7 +878,7 @@ public final class IGramTrash {
                     }
                 }
             }
-            org.telegram.messenger.AndroidUtilities.runOnUIThread(() -> callback.run(list));
+            AndroidUtilities.runOnUIThread(() -> callback.run(list));
         });
     }
 
@@ -362,10 +887,30 @@ public final class IGramTrash {
             final SQLiteDatabase db = db(account);
             if (db != null) {
                 try {
-                    db.delete("trash", "id = ?", new String[]{String.valueOf(rowId)});
+                    final String[] args = new String[]{String.valueOf(rowId)};
+                    deleteFilesWhere(db, "id = ?", args);
+                    db.delete("trash", "id = ?", args);
                 } catch (Throwable e) {
                     FileLog.e(e);
                 }
+            }
+        });
+    }
+
+    public static void deleteDialog(int account, long dialogId, Runnable done) {
+        queue.postRunnable(() -> {
+            final SQLiteDatabase db = db(account);
+            if (db != null) {
+                try {
+                    final String[] args = new String[]{String.valueOf(dialogId)};
+                    deleteFilesWhere(db, "dialog_id = ?", args);
+                    db.delete("trash", "dialog_id = ?", args);
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            }
+            if (done != null) {
+                AndroidUtilities.runOnUIThread(done);
             }
         });
     }
@@ -381,8 +926,17 @@ public final class IGramTrash {
                     FileLog.e(e);
                 }
             }
+            try {
+                final File[] files = mediaDir(account).listFiles();
+                if (files != null) {
+                    for (File f : files) {
+                        f.delete();
+                    }
+                }
+            } catch (Throwable ignore) {
+            }
             if (done != null) {
-                org.telegram.messenger.AndroidUtilities.runOnUIThread(done);
+                AndroidUtilities.runOnUIThread(done);
             }
         });
     }

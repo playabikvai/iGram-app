@@ -24286,6 +24286,36 @@ public class ChatActivity extends BaseFragment implements
             }
             ArrayList<Integer> markAsDeletedMessages = (ArrayList<Integer>) args[0];
             long channelId = (Long) args[1];
+            if (chatMode == MODE_DEFAULT && !scheduled && ply.igram.trash.IGramTrash.showInChat(currentAccount)
+                    && !DialogObject.isEncryptedDialog(dialog_id) && (channelId == 0 ? !ChatObject.isChannel(currentChat) : channelId == -dialog_id)) {
+                // iGram Trash: messages deleted by others stay in the chat, marked with a trash icon (args[0] is shared: copy)
+                ArrayList<Integer> igramRemaining = null;
+                boolean igramMarked = false;
+                for (int i = 0; i < markAsDeletedMessages.size(); i++) {
+                    final Integer mid = markAsDeletedMessages.get(i);
+                    final MessageObject kept = mid != null && mid > 0 ? messagesDict[0].get(mid) : null;
+                    if (kept != null && !kept.isOut() && kept.messageOwner != null && !(kept.messageOwner instanceof TLRPC.TL_messageService)
+                            && !ply.igram.trash.IGramTrash.wasMine(currentAccount, mid)) {
+                        kept.igramDeleted = true;
+                        kept.forceUpdate = true;
+                        igramMarked = true;
+                        if (igramRemaining == null) {
+                            igramRemaining = new ArrayList<>(markAsDeletedMessages.subList(0, i));
+                        }
+                    } else if (igramRemaining != null) {
+                        igramRemaining.add(mid);
+                    }
+                }
+                if (igramMarked) {
+                    markAsDeletedMessages = igramRemaining;
+                    if (chatAdapter != null) {
+                        chatAdapter.notifyDataSetChanged(false);
+                    }
+                    if (markAsDeletedMessages.isEmpty()) {
+                        return;
+                    }
+                }
+            }
             boolean update = args.length > 2 && (boolean) args[2];
             boolean sent = args.length > 3 && (boolean) args[3];
             int scheduledMessageId = args.length > 5 ? (int) args[5] : 0;

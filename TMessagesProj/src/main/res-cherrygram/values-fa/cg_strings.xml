@@ -45,5 +45,13 @@
     <string name="IG_TrashSaved">در پیام‌های ذخیره‌شده ذخیره شد</string>
     <string name="IG_TrashRestoreNote">این پیام روی سرورهای تلگرام حذف شده و آن‌جا قابل بازگرداندن نیست؛ فقط نسخهٔ روی این دستگاه باقی مانده است.</string>
     <string name="IG_TrashMedia">رسانه</string>
+    <string name="IG_TrashSortNewest">جدیدترین حذف‌ها اول</string>
+    <string name="IG_TrashSortOldest">قدیمی‌ترین حذف‌ها اول</string>
+    <string name="IG_TrashSortSent">بر اساس تاریخ ارسال</string>
+    <string name="IG_TrashSortMost">بیشترین پیام</string>
+    <string name="IG_TrashDeleteChatConfirm">همهٔ پیام‌های نگه‌داشته‌شدهٔ این چت برای همیشه حذف شوند؟</string>
+    <string name="IG_TrashTimed">رسانهٔ زمان‌دار</string>
+    <string name="IG_TrashShowInChat">نمایش پیام‌های حذف‌شده در چت‌ها</string>
+    <string name="IG_TrashShowInChat_Desc">پیام‌هایی که دیگران حذف می‌کنند در چت می‌مانند و با نماد سطل زباله مشخص می‌شوند</string>
     <!--iGram Ghost Mode-->
 </resources>

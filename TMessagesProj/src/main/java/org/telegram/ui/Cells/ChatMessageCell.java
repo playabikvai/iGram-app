@@ -15850,6 +15850,14 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         }
         timeString = timeString(currentMessageObject, messageObject, edited, currentMessagesGroup != null ? currentMessagesGroup.getMaxEditDate() : messageObject.messageOwner.edit_date);
         timeString = cgTimeString(messageObject, edited, timeString);
+        if (messageObject.igramDeleted) { // iGram Trash: deleted by the other side, still shown
+            final SpannableStringBuilder igramTrash = new SpannableStringBuilder(messageObject.igramDeletedLabel != null ? "\u2003 " + messageObject.igramDeletedLabel + " · " : "\u2003 ");
+            final ColoredImageSpan igramTrashSpan = new ColoredImageSpan(R.drawable.msg_delete);
+            igramTrashSpan.setSize(dp(13));
+            igramTrash.setSpan(igramTrashSpan, 0, 1, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            igramTrash.append(timeString);
+            timeString = igramTrash;
+        }
         if (currentMessageObject.messageOwner.video_processing_pending) {
             timeString = formatString(R.string.ScheduledTimeApprox, timeString);
         }

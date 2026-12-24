@@ -1,5 +1,6 @@
 /*
- * iGram — Trash screen: messages deleted in chats, kept on this device. Read-only. GPL-3.0 (see LICENSE).
+ * iGram — Trash, main screen: one row per chat that has kept (deleted / timed) messages, like the chats list.
+ * Tapping a row opens IGramTrashChatActivity with that chat's kept messages. Read-only. GPL-3.0 (see LICENSE).
  */
 package ply.igram.trash;
 
@@ -11,7 +12,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -19,11 +19,12 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
-import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -31,7 +32,8 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
-import org.telegram.ui.Components.BulletinFactory;
+import org.telegram.ui.Components.AvatarDrawable;
+import org.telegram.ui.Components.BackupImageView;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 
@@ -41,11 +43,18 @@ import java.util.Locale;
 public class IGramTrashActivity extends BaseFragment {
 
     private static final int MENU_EMPTY = 1;
+    private static final int MENU_OTHER = 2;
+    private static final int MENU_SORT_NEWEST = 10;
+    private static final int MENU_SORT_OLDEST = 11;
+    private static final int MENU_SORT_SENT = 12;
+    private static final int MENU_SORT_MOST = 13;
+
+    private static int sort = IGramTrash.SORT_NEWEST_DELETION;
 
     private RecyclerListView listView;
     private TextView emptyView;
-    private final ArrayList<IGramTrash.Item> all = new ArrayList<>();
-    private final ArrayList<IGramTrash.Item> shown = new ArrayList<>();
+    private final ArrayList<IGramTrash.DialogSummary> all = new ArrayList<>();
+    private final ArrayList<IGramTrash.DialogSummary> shown = new ArrayList<>();
     private String query = "";
     private Adapter adapter;
 
@@ -61,6 +70,9 @@ public class IGramTrashActivity extends BaseFragment {
                     finishFragment();
                 } else if (id == MENU_EMPTY) {
                     confirmEmpty();
+                } else if (id >= MENU_SORT_NEWEST && id <= MENU_SORT_MOST) {
+                    sort = id - MENU_SORT_NEWEST;
+                    reload();
                 }
             }
         });
@@ -77,18 +89,30 @@ public class IGramTrashActivity extends BaseFragment {
             }
         });
         searchItem.setSearchFieldHint(LocaleController.getString(R.string.Search));
-        menu.addItem(MENU_EMPTY, R.drawable.msg_delete).setContentDescription(LocaleController.getString(R.string.IG_TrashEmptyAll));
+        final ActionBarMenuItem other = menu.addItem(MENU_OTHER, R.drawable.ic_ab_other);
+        other.addSubItem(MENU_SORT_NEWEST, R.drawable.msg_recent, LocaleController.getString(R.string.IG_TrashSortNewest));
+        other.addSubItem(MENU_SORT_OLDEST, R.drawable.msg_recent, LocaleController.getString(R.string.IG_TrashSortOldest));
+        other.addSubItem(MENU_SORT_SENT, R.drawable.msg_calendar2, LocaleController.getString(R.string.IG_TrashSortSent));
+        other.addSubItem(MENU_SORT_MOST, R.drawable.msg_list, LocaleController.getString(R.string.IG_TrashSortMost));
+        other.addSubItem(MENU_EMPTY, R.drawable.msg_delete, LocaleController.getString(R.string.IG_TrashEmptyAll));
 
         final FrameLayout frame = new FrameLayout(context);
-        frame.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundGray));
+        frame.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
         listView = new RecyclerListView(context);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
         listView.setAdapter(adapter = new Adapter());
         listView.setOnItemClickListener((view, position) -> {
             if (position >= 0 && position < shown.size()) {
-                openItem(shown.get(position));
+                presentFragment(new IGramTrashChatActivity(shown.get(position).dialogId));
             }
+        });
+        listView.setOnItemLongClickListener((view, position) -> {
+            if (position >= 0 && position < shown.size()) {
+                confirmDeleteDialog(shown.get(position));
+                return true;
+            }
+            return false;
         });
         frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
 
@@ -101,12 +125,17 @@ public class IGramTrashActivity extends BaseFragment {
         frame.addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 32, 0, 32, 0));
 
         fragmentView = frame;
-        reload();
         return fragmentView;
     }
 
+    @Override
+    public void onResume() {
+        super.onResume();
+        reload(); // also after coming back from a chat where messages were deleted
+    }
+
     private void reload() {
-        IGramTrash.load(currentAccount, list -> {
+        IGramTrash.loadDialogs(currentAccount, sort, list -> {
             all.clear();
             all.addAll(list);
             applyFilter();
@@ -124,9 +153,9 @@ public class IGramTrashActivity extends BaseFragment {
             shown.addAll(all);
         } else {
             for (int i = 0; i < all.size(); i++) {
-                final IGramTrash.Item it = all.get(i);
-                if (it.text != null && it.text.toLowerCase(Locale.ROOT).contains(query) || chatName(it.dialogId).toLowerCase(Locale.ROOT).contains(query)) {
-                    shown.add(it);
+                final IGramTrash.DialogSummary d = all.get(i);
+                if (d.allText != null && d.allText.contains(query) || chatName(d.dialogId).toLowerCase(Locale.ROOT).contains(query)) {
+                    shown.add(d);
                 }
             }
         }
@@ -138,23 +167,42 @@ public class IGramTrashActivity extends BaseFragment {
         }
     }
 
-    private String chatName(long id) {
-        final MessagesController mc = getMessagesController();
-        if (id > 0) {
-            final TLRPC.User user = mc.getUser(id);
-            if (user != null) {
-                return UserObject.isUserSelf(user) ? LocaleController.getString(R.string.SavedMessages) : UserObject.getUserName(user);
+    /** The user or chat behind a dialog id (a secret chat resolves to its user). */
+    static TLObject peerOf(int account, long id) {
+        final MessagesController mc = MessagesController.getInstance(account);
+        try {
+            if (DialogObject.isEncryptedDialog(id)) {
+                final TLRPC.EncryptedChat enc = mc.getEncryptedChat(DialogObject.getEncryptedChatId(id));
+                return enc != null ? mc.getUser(enc.user_id) : null;
             }
-        } else if (id < 0) {
-            final TLRPC.Chat chat = mc.getChat(-id);
-            if (chat != null && chat.title != null) {
-                return chat.title;
+            if (id > 0) {
+                return mc.getUser(id);
             }
+            if (id < 0) {
+                return mc.getChat(-id);
+            }
+        } catch (Throwable ignore) {
         }
-        return "";
+        return null;
     }
 
-    private String mediaLabel(int media) {
+    static String nameOf(int account, long id) {
+        final TLObject peer = peerOf(account, id);
+        if (peer instanceof TLRPC.User) {
+            final TLRPC.User user = (TLRPC.User) peer;
+            return UserObject.isUserSelf(user) ? LocaleController.getString(R.string.SavedMessages) : UserObject.getUserName(user);
+        }
+        if (peer instanceof TLRPC.Chat && ((TLRPC.Chat) peer).title != null) {
+            return ((TLRPC.Chat) peer).title;
+        }
+        return LocaleController.getString(R.string.HiddenName);
+    }
+
+    private String chatName(long id) {
+        return nameOf(currentAccount, id);
+    }
+
+    static String mediaLabel(int media) {
         switch (media) {
             case IGramTrash.MEDIA_PHOTO: return LocaleController.getString(R.string.AttachPhoto);
             case IGramTrash.MEDIA_VIDEO: return LocaleController.getString(R.string.AttachVideo);
@@ -169,50 +217,32 @@ public class IGramTrashActivity extends BaseFragment {
         return "";
     }
 
-    private String bodyText(IGramTrash.Item it) {
-        final String media = mediaLabel(it.media);
-        final String text = it.text == null ? "" : it.text;
-        if (media.isEmpty()) {
-            return text;
-        }
-        return text.isEmpty() ? "[" + media + "]" : "[" + media + "] " + text;
+    private String preview(IGramTrash.DialogSummary d) {
+        final String media = mediaLabel(d.lastMedia);
+        final String text = d.lastText == null ? "" : d.lastText.replace('\n', ' ');
+        String body = media.isEmpty() ? text : (text.isEmpty() ? media : media + ", " + text);
+        final String who = LocaleController.getString(d.lastTimed ? R.string.IG_TrashTimed : d.lastByMe ? R.string.IG_TrashByMe : R.string.IG_TrashByThem);
+        return body.isEmpty() ? who : body;
     }
 
-    private String header(IGramTrash.Item it) {
-        String name = chatName(it.dialogId);
-        if (it.dialogId < 0 && it.fromId != 0 && it.fromId != it.dialogId) {
-            final String from = chatName(it.fromId);
-            if (!from.isEmpty()) {
-                name = name + " · " + from;
-            }
-        }
-        return name;
-    }
-
-    private void openItem(IGramTrash.Item it) {
+    private void confirmDeleteDialog(IGramTrash.DialogSummary d) {
         if (getParentActivity() == null) {
             return;
         }
-        final String body = bodyText(it);
-        new AlertDialog.Builder(getParentActivity(), getResourceProvider())
-                .setTitle(header(it))
-                .setMessage(body + "\n\n" + LocaleController.getString(R.string.IG_TrashRestoreNote))
-                .setPositiveButton(LocaleController.getString(R.string.IG_TrashCopy), (d, w) -> {
-                    AndroidUtilities.addToClipboard(body);
-                    BulletinFactory.of(this).createCopyBulletin(LocaleController.getString(R.string.TextCopied)).show();
-                })
-                .setNegativeButton(LocaleController.getString(R.string.IG_TrashSave), (d, w) -> {
-                    final long self = getUserConfig().getClientUserId();
-                    final String saved = "🗑 " + header(it) + ", " + LocaleController.formatDateChat(it.date) + "\n" + body;
-                    SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(saved, self));
-                    BulletinFactory.of(this).createSimpleBulletin(R.raw.saved_messages, LocaleController.getString(R.string.IG_TrashSaved)).show();
-                })
-                .setNeutralButton(LocaleController.getString(R.string.IG_TrashDelete), (d, w) -> {
-                    IGramTrash.delete(currentAccount, it.rowId);
-                    all.remove(it);
+        final AlertDialog dialog = new AlertDialog.Builder(getParentActivity(), getResourceProvider())
+                .setTitle(chatName(d.dialogId))
+                .setMessage(LocaleController.getString(R.string.IG_TrashDeleteChatConfirm))
+                .setPositiveButton(LocaleController.getString(R.string.IG_TrashDelete), (dlg, w) -> IGramTrash.deleteDialog(currentAccount, d.dialogId, () -> {
+                    all.remove(d);
                     applyFilter();
-                })
-                .show();
+                }))
+                .setNegativeButton(LocaleController.getString(R.string.Cancel), null)
+                .create();
+        showDialog(dialog);
+        final View button = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+        if (button instanceof TextView) {
+            ((TextView) button).setTextColor(Theme.getColor(Theme.key_text_RedBold));
+        }
     }
 
     private void confirmEmpty() {
@@ -235,44 +265,76 @@ public class IGramTrashActivity extends BaseFragment {
         }
     }
 
-    private class Cell extends LinearLayout {
-        final TextView title;
-        final TextView meta;
-        final TextView body;
+    /** A chats-list style row: avatar, name, time, last kept message, count badge. */
+    private class DialogRow extends FrameLayout {
+        final BackupImageView avatar;
+        final AvatarDrawable avatarDrawable = new AvatarDrawable();
+        final TextView name;
+        final TextView time;
+        final TextView message;
+        final TextView badge;
 
-        Cell(Context context) {
+        DialogRow(Context context) {
             super(context);
-            setOrientation(VERTICAL);
-            setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
-            setPadding(AndroidUtilities.dp(16), AndroidUtilities.dp(10), AndroidUtilities.dp(16), AndroidUtilities.dp(10));
-            final int gravity = LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT;
-            title = new TextView(context);
-            title.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-            title.setTypeface(AndroidUtilities.bold());
-            title.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            title.setSingleLine(true);
-            title.setEllipsize(TextUtils.TruncateAt.END);
-            title.setGravity(gravity);
-            addView(title, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
-            meta = new TextView(context);
-            meta.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            meta.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteGrayText));
-            meta.setSingleLine(true);
-            meta.setGravity(gravity);
-            addView(meta, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 2, 0, 0));
-            body = new TextView(context);
-            body.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            body.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
-            body.setMaxLines(3);
-            body.setEllipsize(TextUtils.TruncateAt.END);
-            body.setGravity(gravity);
-            addView(body, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 4, 0, 0));
+            final boolean rtl = LocaleController.isRTL;
+            avatar = new BackupImageView(context);
+            avatar.setRoundRadius(AndroidUtilities.dp(27));
+            addView(avatar, LayoutHelper.createFrame(54, 54, (rtl ? Gravity.RIGHT : Gravity.LEFT) | Gravity.CENTER_VERTICAL, rtl ? 0 : 10, 0, rtl ? 10 : 0, 0));
+
+            name = new TextView(context);
+            name.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            name.setTypeface(AndroidUtilities.bold());
+            name.setTextColor(Theme.getColor(Theme.key_chats_name));
+            name.setSingleLine(true);
+            name.setEllipsize(TextUtils.TruncateAt.END);
+            name.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            addView(name, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT), rtl ? 80 : 76, 10, rtl ? 76 : 80, 0));
+
+            time = new TextView(context);
+            time.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            time.setTextColor(Theme.getColor(Theme.key_chats_date));
+            time.setSingleLine(true);
+            addView(time, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | (rtl ? Gravity.LEFT : Gravity.RIGHT), 14, 12, 14, 0));
+
+            message = new TextView(context);
+            message.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
+            message.setTextColor(Theme.getColor(Theme.key_chats_message));
+            message.setMaxLines(2);
+            message.setEllipsize(TextUtils.TruncateAt.END);
+            message.setGravity(rtl ? Gravity.RIGHT : Gravity.LEFT);
+            addView(message, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.TOP | (rtl ? Gravity.RIGHT : Gravity.LEFT), rtl ? 56 : 76, 34, rtl ? 76 : 56, 0));
+
+            badge = new TextView(context);
+            badge.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            badge.setTypeface(AndroidUtilities.bold());
+            badge.setTextColor(Theme.getColor(Theme.key_chats_unreadCounterText));
+            badge.setGravity(Gravity.CENTER);
+            badge.setMinWidth(AndroidUtilities.dp(23));
+            badge.setPadding(AndroidUtilities.dp(7), 0, AndroidUtilities.dp(7), 0);
+            badge.setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(11.5f), Theme.getColor(Theme.key_chats_unreadCounter)));
+            addView(badge, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 23, Gravity.TOP | (rtl ? Gravity.LEFT : Gravity.RIGHT), 14, 40, 14, 0));
         }
 
-        void bind(IGramTrash.Item it) {
-            title.setText(header(it));
-            meta.setText(LocaleController.formatDateChat(it.date) + " · " + LocaleController.getString(it.byMe ? R.string.IG_TrashByMe : R.string.IG_TrashByThem));
-            body.setText(bodyText(it));
+        @Override
+        protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+            super.onMeasure(widthMeasureSpec, MeasureSpec.makeMeasureSpec(AndroidUtilities.dp(76), MeasureSpec.EXACTLY));
+        }
+
+        void bind(IGramTrash.DialogSummary d) {
+            final TLObject peer = peerOf(currentAccount, d.dialogId);
+            if (peer instanceof TLRPC.User) {
+                avatarDrawable.setInfo(currentAccount, (TLRPC.User) peer);
+            } else if (peer instanceof TLRPC.Chat) {
+                avatarDrawable.setInfo(currentAccount, (TLRPC.Chat) peer);
+            } else {
+                avatarDrawable.setInfo(d.dialogId, chatName(d.dialogId), null);
+            }
+            avatar.setForUserOrChat(peer, avatarDrawable);
+            name.setText(chatName(d.dialogId));
+            final int stamp = sort == IGramTrash.SORT_SENT_DATE ? d.lastSentDate : sort == IGramTrash.SORT_OLDEST_DELETION ? d.firstDeletedAt : d.lastDeletedAt;
+            time.setText(LocaleController.stringForMessageListDate(stamp));
+            message.setText(preview(d));
+            badge.setText(String.valueOf(d.count));
         }
     }
 
@@ -285,15 +347,16 @@ public class IGramTrashActivity extends BaseFragment {
         @NonNull
         @Override
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-            final Cell cell = new Cell(parent.getContext());
-            cell.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            return new RecyclerListView.Holder(cell);
+            final DialogRow row = new DialogRow(parent.getContext());
+            row.setBackground(Theme.getSelectorDrawable(false));
+            row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return new RecyclerListView.Holder(row);
         }
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             if (position >= 0 && position < shown.size()) {
-                ((Cell) holder.itemView).bind(shown.get(position));
+                ((DialogRow) holder.itemView).bind(shown.get(position));
             }
         }
 

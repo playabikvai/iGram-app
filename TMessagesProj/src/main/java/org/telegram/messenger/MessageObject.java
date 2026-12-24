@@ -240,6 +240,8 @@ public class MessageObject {
     public int dateKeyInt;
     public String monthKey;
     public boolean deleted;
+    public boolean igramDeleted; // iGram Trash: deleted by the other side, kept in the chat with a trash mark
+    public String igramDeletedLabel; // iGram Trash screen: "deleted by them / you" next to the time
     public boolean deletedByThanos;
     public float audioProgress;
     public float forceSeekTo = -1;

@@ -712,5 +712,13 @@
     <string name="IG_TrashSaved">Saved to Saved Messages</string>
     <string name="IG_TrashRestoreNote">This message was deleted on Telegram\'s servers and can\'t be restored there; only the copy on this device remains.</string>
     <string name="IG_TrashMedia">Media</string>
+    <string name="IG_TrashSortNewest">Newest deletions first</string>
+    <string name="IG_TrashSortOldest">Oldest deletions first</string>
+    <string name="IG_TrashSortSent">By sent date</string>
+    <string name="IG_TrashSortMost">Most messages</string>
+    <string name="IG_TrashDeleteChatConfirm">Permanently delete all kept messages of this chat?</string>
+    <string name="IG_TrashTimed">timed media</string>
+    <string name="IG_TrashShowInChat">Show deleted messages in chats</string>
+    <string name="IG_TrashShowInChat_Desc">Messages deleted by others stay in the chat, marked with a trash icon</string>
     <!--iGram Ghost Mode-->
 </resources>

@@ -6424,7 +6424,12 @@ public class MessagesController extends BaseController implements NotificationCe
                 if (task != null) {
                     for (int a = 0, N = task.size(); a < N; a++) {
                         ArrayList<Integer> mids = task.valueAt(a);
-                        deleteMessages(mids, null, null, task.keyAt(a), 0, true, 0, !mids.isEmpty() && mids.get(0) > 0);
+                        ply.igram.trash.IGramTrash.expiring = true; // iGram Trash: timer expiry, not the user's deletion
+                        try {
+                            deleteMessages(mids, null, null, task.keyAt(a), 0, true, 0, !mids.isEmpty() && mids.get(0) > 0);
+                        } finally {
+                            ply.igram.trash.IGramTrash.expiring = false;
+                        }
                     }
                 }
                 if (taskMedia != null) {
@@ -10377,6 +10382,13 @@ public class MessagesController extends BaseController implements NotificationCe
             }
         }
 
+        if (mode == 0 && threadMessageId == 0 && needProcess) {
+            try { // iGram Trash: messages deleted by others stay visible in the chat
+                ply.igram.trash.IGramTrash.injectKept(currentAccount, dialogId, objects, max_id == 0 && load_type == 0);
+            } catch (Throwable e) {
+                FileLog.e(e);
+            }
+        }
         Timer.done(t1);
         Timer.Task t2 = Timer.start(loaderLogger, "processLoadedMessages: runOnUIThread");
         AndroidUtilities.runOnUIThread(() -> {
@@ -20280,6 +20292,9 @@ public class MessagesController extends BaseController implements NotificationCe
                 // Refresh its action before normal new-message deduplication skips the existing ID.
                 getNotificationCenter().postNotificationName(NotificationCenter.replaceMessagesObjects, dialogId, gramMessages);
             }
+        }
+        if (mode == ChatActivity.MODE_DEFAULT && !scheduled) {
+            ply.igram.trash.IGramTrash.onNewMessages(currentAccount, messages); // iGram Trash: keep timed media before its timer runs
         }
         getNotificationCenter().postNotificationName(NotificationCenter.didReceiveNewMessages, dialogId, messages, scheduled, mode);
 
