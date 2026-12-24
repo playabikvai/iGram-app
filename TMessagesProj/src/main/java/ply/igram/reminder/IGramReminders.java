@@ -7,7 +7,8 @@
  * (setAndAllowWhileIdle, may be a few minutes late). AlarmManager forgets alarms on reboot, so
  * IGramReminderReceiver re-arms them on BOOT_COMPLETED / MY_PACKAGE_REPLACED, and LaunchActivity re-arms them once
  * per process. Nothing is sent to the server.
- * TODO(wt-glass): NeoDatePicker / NeoToast instead of the schedule picker and Toast.
+ * Confirmations are NeoToasts (Liquidum glass); the time is picked on Telegram's schedule picker (a GlassSheet-metric
+ * bottom sheet), NeoUI has no date picker port in iGram yet.
  */
 package ply.igram.reminder;
 
@@ -23,7 +24,6 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.text.TextUtils;
-import android.widget.Toast;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -157,7 +157,6 @@ public final class IGramReminders {
         final int account = fragment.getCurrentAccount();
         final long self = UserConfig.getInstance(account).getClientUserId();
         // dialogId = self: the picker titles itself "Set Reminder" and shows no "send when online" / repeat options
-        // TODO(wt-glass): NeoDatePicker
         AlertsCreator.createScheduleDatePickerDialog(fragment.getParentActivity(), self, 0, 0, true, (notify, date, repeat) -> {
             final long when = date * 1000L;
             if (when <= System.currentTimeMillis()) {
@@ -223,7 +222,7 @@ public final class IGramReminders {
 
     private static void toast(Context context, String text) {
         try {
-            Toast.makeText(context, text, Toast.LENGTH_LONG).show(); // TODO(wt-glass): NeoToast
+            org.telegram.ui.Components.liquidum.NeoToast.show(text, 0, org.telegram.ui.Components.liquidum.NeoToast.LENGTH_LONG);
         } catch (Throwable ignore) {
         }
     }

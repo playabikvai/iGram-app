@@ -9,7 +9,7 @@
  * Only versions that were on this device can be kept: an edit of a message that was never loaded has no old text.
  *
  * UI: tapping the "edited" time label of a message opens show(): every saved version, oldest first, then the current one.
- * TODO(wt-glass): swap the AlertDialog for GlassAlert / GlassSheet once the Liquidum components land.
+ * The versions are shown in a GlassSheet (Liquidum glass).
  */
 package ply.igram.trash;
 
@@ -308,17 +308,15 @@ public final class IGramEditHistory {
                 }
                 appendVersion(sb, LocaleController.getString(R.string.IG_EditHistoryCurrent), currentDate, current);
             }
-            // TODO(wt-glass): GlassAlert
-            final AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
-            builder.setTitle(LocaleController.getString(R.string.IG_EditHistory));
-            builder.setMessage(sb);
+            final org.telegram.ui.Components.liquidum.GlassSheet sheet =
+                    new org.telegram.ui.Components.liquidum.GlassSheet(fragment.getParentActivity(), fragment.getResourceProvider());
+            sheet.setTitle(LocaleController.getString(R.string.IG_EditHistory));
+            sheet.setMessage(sb);
             if (!versions.isEmpty()) {
-                builder.setNegativeButton(LocaleController.getString(R.string.Copy), (d, w) -> {
-                    AndroidUtilities.addToClipboard(sb.toString());
-                });
+                sheet.addAction(LocaleController.getString(R.string.Copy), false, false, () -> AndroidUtilities.addToClipboard(sb.toString()));
             }
-            builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
-            fragment.showDialog(builder.create());
+            sheet.addAction(LocaleController.getString(R.string.OK), true, false, null);
+            fragment.showDialog(sheet);
         });
     }
 

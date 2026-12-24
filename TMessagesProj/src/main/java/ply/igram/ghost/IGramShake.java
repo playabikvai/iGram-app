@@ -5,7 +5,7 @@
  * SENSOR_DELAY_UI, with no allocation per sample. A shake = 3 strong swings (> 2.5 g) within 0.9 s; a back knock =
  * a short sharp spike on the Z axis while the phone is otherwise still, two of them 120–600 ms apart. After a toggle
  * the detector rests for 1.5 s. Both settings are global (all accounts) and off by default; the toggle acts on the
- * account that is open. Haptic tick + toast confirm it. TODO(wt-glass): NeoToast instead of Toast.
+ * account that is open. Haptic tick + NeoToast (Liquidum glass) confirm it.
  */
 package ply.igram.ghost;
 
@@ -17,7 +17,6 @@ import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.view.View;
-import android.widget.Toast;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.LocaleController;
@@ -231,7 +230,7 @@ public final class IGramShake implements SensorEventListener {
             } catch (Throwable ignore) {
             }
             try {
-                Toast.makeText(activity, LocaleController.getString(on ? R.string.IG_GhostOn : R.string.IG_GhostOff), Toast.LENGTH_SHORT).show();
+                org.telegram.ui.Components.liquidum.NeoToast.show(LocaleController.getString(on ? R.string.IG_GhostOn : R.string.IG_GhostOff));
             } catch (Throwable ignore) {
             }
         });

@@ -7,14 +7,13 @@
  *  - a chat that is not allowed can't be opened from anywhere (ChatActivity.onFragmentCreate);
  *  - Settings can't be opened or changed (SettingsActivity.onClick) and the chats ⋮ menu only offers "Exit guest mode".
  * Leaving it asks for the phone's biometrics or screen lock (BiometricPrompt, BIOMETRIC_WEAK | DEVICE_CREDENTIAL).
- * TODO(wt-glass): GlassAlert / NeoToast instead of AlertDialog / Toast.
+ * Its alerts are GlassAlerts (every message AlertDialog is) and its confirmations NeoToasts (Liquidum glass).
  */
 package ply.igram.guest;
 
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.biometric.BiometricManager;
@@ -172,8 +171,7 @@ public final class IGramGuest {
 
     public static void toastBlocked(Context context) {
         try {
-            Toast.makeText(context != null ? context : ApplicationLoader.applicationContext,
-                    LocaleController.getString(R.string.IG_GuestBlocked), Toast.LENGTH_SHORT).show(); // TODO(wt-glass): NeoToast
+            org.telegram.ui.Components.liquidum.NeoToast.show(LocaleController.getString(R.string.IG_GuestBlocked));
         } catch (Throwable ignore) {
         }
     }
@@ -200,7 +198,7 @@ public final class IGramGuest {
                     fragment.finishFragment(); // leave the settings screen the owner turned it on from
                 }
                 try {
-                    Toast.makeText(fragment.getParentActivity(), LocaleController.getString(R.string.IG_GuestOn), Toast.LENGTH_SHORT).show();
+                    org.telegram.ui.Components.liquidum.NeoToast.show(LocaleController.getString(R.string.IG_GuestOn));
                 } catch (Throwable ignore) {
                 }
             });
@@ -222,7 +220,7 @@ public final class IGramGuest {
         final Runnable exit = () -> {
             setActive(account, false);
             try {
-                Toast.makeText(activity, LocaleController.getString(R.string.IG_GuestOff), Toast.LENGTH_SHORT).show();
+                org.telegram.ui.Components.liquidum.NeoToast.show(LocaleController.getString(R.string.IG_GuestOff));
             } catch (Throwable ignore) {
             }
             if (done != null) {

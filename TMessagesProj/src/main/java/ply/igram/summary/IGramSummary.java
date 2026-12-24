@@ -7,7 +7,7 @@
  *
  * Input: the last loaded messages of the open chat with text (newest MAX_MESSAGES), as "name: text" lines, oldest
  * first (the API's CONVERSATION format); long input is truncated by the API itself. Work runs on its own thread.
- * TODO(wt-glass): GlassSheet for the result, NeoToast for errors.
+ * The result is shown in a GlassSheet, notices in a GlassAlert, errors in a NeoToast (Liquidum glass).
  */
 package ply.igram.summary;
 
@@ -239,20 +239,23 @@ public final class IGramSummary {
     }
 
     private static void showResult(BaseFragment fragment, String summary) {
-        // TODO(wt-glass): GlassSheet
-        final AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
-        builder.setTitle(LocaleController.getString(R.string.IG_Summary));
-        builder.setMessage(summary + "\n\n" + LocaleController.getString(R.string.IG_SummaryFooter));
-        builder.setNegativeButton(LocaleController.getString(R.string.Copy), (d, w) -> AndroidUtilities.addToClipboard(summary));
-        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
-        fragment.showDialog(builder.create());
+        if (fragment == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        final org.telegram.ui.Components.liquidum.GlassSheet sheet =
+                new org.telegram.ui.Components.liquidum.GlassSheet(fragment.getParentActivity(), fragment.getResourceProvider());
+        sheet.setTitle(LocaleController.getString(R.string.IG_Summary));
+        sheet.setMessage(summary + "\n\n" + LocaleController.getString(R.string.IG_SummaryFooter));
+        sheet.addAction(LocaleController.getString(R.string.Copy), false, false, () -> AndroidUtilities.addToClipboard(summary));
+        sheet.addAction(LocaleController.getString(R.string.OK), true, false, null);
+        fragment.showDialog(sheet);
     }
 
     private static void info(BaseFragment fragment, String text) {
         if (fragment == null || fragment.getParentActivity() == null) {
             return;
         }
-        // TODO(wt-glass): GlassAlert
+        // a GlassAlert: every message AlertDialog is one
         final AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
         builder.setTitle(LocaleController.getString(R.string.IG_Summary));
         builder.setMessage(text);
@@ -262,7 +265,7 @@ public final class IGramSummary {
 
     private static void toastLong(String text) {
         try {
-            android.widget.Toast.makeText(ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show(); // TODO(wt-glass): NeoToast
+            org.telegram.ui.Components.liquidum.NeoToast.show(text, 0, org.telegram.ui.Components.liquidum.NeoToast.LENGTH_LONG);
         } catch (Throwable ignore) {
         }
     }
