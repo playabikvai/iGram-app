@@ -710,6 +710,7 @@
     <string name="IG_TrashSave">Save to Saved Messages</string>
     <string name="IG_TrashDelete">Delete permanently</string>
     <string name="IG_TrashSaved">Saved to Saved Messages</string>
+    <string name="IG_TrashForwarded">Message forwarded</string>
     <string name="IG_TrashRestoreNote">This message was deleted on Telegram\'s servers and can\'t be restored there; only the copy on this device remains.</string>
     <string name="IG_TrashMedia">Media</string>
     <string name="IG_TrashSortNewest">Newest deletions first</string>

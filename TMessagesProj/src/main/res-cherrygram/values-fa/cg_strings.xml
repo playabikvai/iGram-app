@@ -43,6 +43,7 @@
     <string name="IG_TrashSave">ذخیره در پیام‌های ذخیره‌شده</string>
     <string name="IG_TrashDelete">حذف برای همیشه</string>
     <string name="IG_TrashSaved">در پیام‌های ذخیره‌شده ذخیره شد</string>
+    <string name="IG_TrashForwarded">پیام هدایت شد</string>
     <string name="IG_TrashRestoreNote">این پیام روی سرورهای تلگرام حذف شده و آن‌جا قابل بازگرداندن نیست؛ فقط نسخهٔ روی این دستگاه باقی مانده است.</string>
     <string name="IG_TrashMedia">رسانه</string>
     <string name="IG_TrashSortNewest">جدیدترین حذف‌ها اول</string>

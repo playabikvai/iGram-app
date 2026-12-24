@@ -7,6 +7,7 @@
 package ply.igram.trash;
 
 import android.content.Context;
+import android.os.Bundle;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -37,6 +38,7 @@ import org.telegram.ui.Components.BulletinFactory;
 import org.telegram.ui.Components.LayoutHelper;
 import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
+import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.PhotoViewer;
 
 import java.io.File;
@@ -180,6 +182,8 @@ public class IGramTrashChatActivity extends BaseFragment {
             labels.add(LocaleController.getString(R.string.IG_TrashCopy));
             actions.add(0);
         }
+        labels.add(LocaleController.getString(R.string.Forward));
+        actions.add(3);
         labels.add(LocaleController.getString(R.string.IG_TrashSave));
         actions.add(1);
         labels.add(LocaleController.getString(R.string.IG_TrashDelete));
@@ -198,6 +202,9 @@ public class IGramTrashChatActivity extends BaseFragment {
                 case 1:
                     saveToSaved(row);
                     break;
+                case 3:
+                    forward(row);
+                    break;
                 case 2:
                     IGramTrash.delete(currentAccount, row.item.rowId);
                     final int pos = rows.indexOf(row);
@@ -214,6 +221,55 @@ public class IGramTrashChatActivity extends BaseFragment {
             }
         });
         showDialog(builder.create());
+    }
+
+    /** Forward: pick chats, then send the kept message again from my name (the original is gone from the server). */
+    private void forward(Row row) {
+        final Bundle args = new Bundle();
+        args.putBoolean("onlySelect", true);
+        args.putInt("dialogsType", DialogsActivity.DIALOGS_TYPE_FORWARD);
+        args.putInt("messagesCount", 1);
+        final DialogsActivity picker = new DialogsActivity(args);
+        picker.setDelegate((fragment, dids, message, param, notify, scheduleDate, scheduleRepeatPeriod, topicsFragment) -> {
+            if (dids != null) {
+                for (int a = 0; a < dids.size(); a++) {
+                    final long did = dids.get(a).dialogId;
+                    if (message != null && message.length() > 0) {
+                        SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did));
+                    }
+                    sendKept(row, did, null, notify, scheduleDate);
+                }
+            }
+            fragment.finishFragment();
+            if (dids != null && !dids.isEmpty()) {
+                BulletinFactory.of(this).createSimpleBulletin(R.raw.forward, LocaleController.getString(R.string.IG_TrashForwarded)).show();
+            }
+            return true;
+        });
+        presentFragment(picker);
+    }
+
+    /** Sends a kept message to a chat: media from the device copy when it exists, else its text. */
+    private void sendKept(Row row, long did, String header, boolean notify, int scheduleDate) {
+        final MessageObject mo = row.messageObject;
+        final String body = mo.messageOwner.message == null ? "" : mo.messageOwner.message;
+        final String path = row.item.mediaPath;
+        try {
+            if (!TextUtils.isEmpty(path) && new File(path).exists()) {
+                final String caption = TextUtils.isEmpty(header) ? body : (TextUtils.isEmpty(body) ? header : header + "\n" + body);
+                SendMessagesHelper.prepareSendingDocument(AccountInstance.getInstance(currentAccount), path, path, null, caption, null, did,
+                        null, null, null, null, null, notify, scheduleDate, null, null, false);
+            } else {
+                final String media = IGramTrashActivity.mediaLabel(row.item.media);
+                final String content = media.isEmpty() ? body : (body.isEmpty() ? "[" + media + "]" : "[" + media + "] " + body);
+                final String text = TextUtils.isEmpty(header) ? content : header + "\n" + content;
+                if (!TextUtils.isEmpty(text)) {
+                    SendMessagesHelper.getInstance(currentAccount).sendMessage(SendMessagesHelper.SendMessageParams.of(text, did));
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
     }
 
     /** Text goes out as text; kept media is uploaded again from the device copy (the original is gone from the server). */
