@@ -29,13 +29,32 @@ public final class IGramFonts {
     private IGramFonts() {
     }
 
+    private static Boolean enabledCache;
+
+    /**
+     * Inter is off by default: the app uses Telegram's normal system font. Builds before this one defaulted
+     * to Inter, so a one-time migration resets the stored value to off. The Inter path stays available
+     * (mainconfig "igram_inter_font" = true) but nothing in the UI turns it on.
+     */
     public static boolean isEnabled() {
-        try {
-            return ApplicationLoader.applicationContext == null
-                    || ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", 0).getBoolean("igram_inter_font", true);
-        } catch (Throwable e) {
-            return true;
+        if (enabledCache != null) {
+            return enabledCache;
         }
+        boolean value = false;
+        try {
+            if (ApplicationLoader.applicationContext == null) {
+                return false;
+            }
+            final android.content.SharedPreferences p = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", 0);
+            if (!p.getBoolean("igram_inter_font_reset_v2", false)) {
+                p.edit().putBoolean("igram_inter_font", false).putBoolean("igram_inter_font_reset_v2", true).commit();
+            }
+            value = p.getBoolean("igram_inter_font", false);
+        } catch (Throwable ignore) {
+            value = false;
+        }
+        enabledCache = value;
+        return value;
     }
 
     /** The Inter file that replaces one of Telegram's Roboto assets, or null to keep it. */
