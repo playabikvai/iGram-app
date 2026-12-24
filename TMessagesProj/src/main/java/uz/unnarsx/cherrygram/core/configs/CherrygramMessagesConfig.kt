@@ -26,6 +26,16 @@ object CherrygramMessagesConfig {
 
     private val sharedPreferences: SharedPreferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE)
 
+    /** iGram: the iOS-styled message menu is on by default; turned on once for those who had it off (2026-12-24). */
+    init {
+        if (!sharedPreferences.getBoolean("IG_iOSMessageMenuMigrated1", false)) {
+            sharedPreferences.edit()
+                .putBoolean("CP_BlurMessageMenuBackground", true)
+                .putBoolean("IG_iOSMessageMenuMigrated1", true)
+                .apply()
+        }
+    }
+
     /** Gemini AI start */
     var geminiApiKey by sharedPreferences.string("CP_GeminiApiKey", " ")
     var geminiModelName by sharedPreferences.string("CP_GeminiModelName", " ")
@@ -54,7 +64,7 @@ object CherrygramMessagesConfig {
 
     /** Appearance start */
     /** Message menu start */
-    var blurMessageMenuBackground by sharedPreferences.boolean("CP_BlurMessageMenuBackground", false)
+    var blurMessageMenuBackground by sharedPreferences.boolean("CP_BlurMessageMenuBackground", true)
     var msgMenuShowWholeAlbum by sharedPreferences.boolean("CP_MsgMenuShowWholeAlbum", false)
     var msgMenuNativeBlur by sharedPreferences.boolean("CP_MsgMenuNativeBlur1", Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
     var msgMenuOpenByLongPress by sharedPreferences.boolean("CP_MsgMenuOpenByLongPress", false)

@@ -69,6 +69,8 @@ import org.telegram.ui.ActionBar.FloatingActionMode;
 import org.telegram.ui.ActionBar.FloatingToolbar;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.liquidum.LiquidumCaret;
+import org.telegram.ui.Components.liquidum.LiquidumHandleDrawable;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -419,6 +421,74 @@ public class EditTextBoldCursor extends EditTextEffects {
             }
         }
         cursorSize = dp(24);
+        // iGram: NeoUI's caret (2pt, ends rounded by 1pt) and its round glass handles
+        if (gradientDrawable != null) {
+            gradientDrawable.setCornerRadius(AndroidUtilities.dpf2(LiquidumCaret.RADIUS));
+        }
+        igInstallGlassHandles();
+    }
+
+    /* iGram: the Liquidum caret. It fades in and out on iOS's keyframes (LiquidumCaret) instead of the system's 500ms
+     * on/off blink, and is solid again from any edit or move of the selection. */
+    private long igCaretReset = LiquidumCaret.now();
+    private final Runnable igCaretInvalidate = this::invalidate;
+
+    private void igResetCaret() {
+        igCaretReset = LiquidumCaret.now();
+    }
+
+    private boolean igCaretShouldDraw() {
+        final int start = getSelectionStart();
+        return isFocused() && isCursorVisible() && start >= 0 && start == getSelectionEnd() && getLayout() != null;
+    }
+
+    /** The caret's opacity now; schedules the next change of it (one post, no per-frame redraw). */
+    private float igCaretAlpha() {
+        final long since = LiquidumCaret.now() - igCaretReset;
+        removeCallbacks(igCaretInvalidate);
+        postDelayed(igCaretInvalidate, LiquidumCaret.nextChangeIn(since));
+        return LiquidumCaret.alpha(since);
+    }
+
+    private int igHandleColor() {
+        if (mHandlesColor != 0) {
+            return mHandlesColor;
+        }
+        return cursorColor != 0 ? cursorColor : 0xFF426BF2;
+    }
+
+    private void igInstallGlassHandles() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            return;
+        }
+        try {
+            mTextSelectHandle = new LiquidumHandleDrawable(LiquidumHandleDrawable.CENTER, igHandleColor());
+            mTextSelectHandleLeft = new LiquidumHandleDrawable(LiquidumHandleDrawable.LEFT, igHandleColor());
+            mTextSelectHandleRight = new LiquidumHandleDrawable(LiquidumHandleDrawable.RIGHT, igHandleColor());
+            super.setTextSelectHandle(mTextSelectHandle);
+            super.setTextSelectHandleLeft(mTextSelectHandleLeft);
+            super.setTextSelectHandleRight(mTextSelectHandleRight);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    private void igTintGlassHandles(int color) {
+        if (mTextSelectHandle instanceof LiquidumHandleDrawable) {
+            ((LiquidumHandleDrawable) mTextSelectHandle).setColor(color);
+        }
+        if (mTextSelectHandleLeft instanceof LiquidumHandleDrawable) {
+            ((LiquidumHandleDrawable) mTextSelectHandleLeft).setColor(color);
+        }
+        if (mTextSelectHandleRight instanceof LiquidumHandleDrawable) {
+            ((LiquidumHandleDrawable) mTextSelectHandleRight).setColor(color);
+        }
+    }
+
+    @Override
+    protected void onSelectionChanged(int selStart, int selEnd) {
+        super.onSelectionChanged(selStart, selEnd);
+        igResetCaret();
     }
 
     @SuppressLint("PrivateApi")
@@ -485,6 +555,9 @@ public class EditTextBoldCursor extends EditTextEffects {
 
     public void setCursorColor(int color) {
         cursorColor = color;
+        if (mHandlesColor == 0) {
+            igTintGlassHandles(igHandleColor());
+        }
         if (cursorDrawable != null) {
             cursorDrawable.getPaint().setColor(color);
         }
@@ -715,6 +788,7 @@ public class EditTextBoldCursor extends EditTextEffects {
         } catch (Exception e) {
             FileLog.e(e);
         }
+        igResetCaret();
         checkHeaderVisibility(true);
     }
 
@@ -743,6 +817,7 @@ public class EditTextBoldCursor extends EditTextEffects {
     @Override
     protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter);
+        igResetCaret();
         if (transformHintToHeader && !transformHintToHeaderOnFocus) {
             checkHeaderVisibility(true);
         }
@@ -989,15 +1064,11 @@ public class EditTextBoldCursor extends EditTextEffects {
         canvas.restore();
         if (cursorDrawable == null) {
             try {
-                boolean showCursor;
-                if (mShowCursorField != null && editor != null) {
-                    long mShowCursor = mShowCursorField.getLong(editor);
-                    showCursor = (SystemClock.uptimeMillis() - mShowCursor) % (2 * 500) < 500 && isFocused();
-                } else {
-                    showCursor = cursorDrawn;
-                    cursorDrawn = false;
-                }
-                if (allowDrawCursor && showCursor) {
+                // iGram: the Liquidum caret's own blink (iOS keyframes), not the system's
+                cursorDrawn = false;
+                final boolean showCursor = igCaretShouldDraw();
+                final float caretAlpha = showCursor ? igCaretAlpha() : 0f;
+                if (allowDrawCursor && showCursor && caretAlpha > 0f) {
                     canvas.save();
                     int voffsetCursor = 0;
                     if (getVerticalOffsetMethod != null) {
@@ -1026,6 +1097,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     rect.bottom = rect.top + cursorSize;
                     gradientDrawable.setBounds(rect);
                     smoothCursor(canvas, rect);
+                    gradientDrawable.setAlpha((int) (255 * caretAlpha));
                     drawCursor(canvas, gradientDrawable);
                     canvas.restore();
                 }
@@ -1035,7 +1107,10 @@ public class EditTextBoldCursor extends EditTextEffects {
                 }
             }
         } else {
-            if (cursorDrawn && allowDrawCursor) {
+            cursorDrawn = false;
+            final boolean igShowCaret = allowDrawCursor && igCaretShouldDraw();
+            final float caretAlpha = igShowCaret ? igCaretAlpha() : 0f;
+            if (igShowCaret && caretAlpha > 0f) {
                 try {
                     canvas.save();
                     int voffsetCursor = 0;
@@ -1065,6 +1140,7 @@ public class EditTextBoldCursor extends EditTextEffects {
                     rect.bottom = rect.top + cursorSize;
                     gradientDrawable.setBounds(rect);
                     smoothCursor(canvas, rect);
+                    gradientDrawable.setAlpha((int) (255 * caretAlpha));
                     drawCursor(canvas, gradientDrawable);
                     canvas.restore();
                     cursorDrawn = false;
@@ -1400,6 +1476,10 @@ public class EditTextBoldCursor extends EditTextEffects {
     private int mHandlesColor;
 
     private Drawable updateHandleDrawable(Drawable d, boolean mutate) {
+        if (d instanceof LiquidumHandleDrawable) {
+            // iGram: the glass handle keeps its own colors (a color filter would flatten it)
+            return d;
+        }
         if (d != null) {
             if (mutate) {
                 d = d.mutate();
@@ -1423,6 +1503,7 @@ public class EditTextBoldCursor extends EditTextEffects {
             updateHandleDrawable(mTextSelectHandleLeft, false);
             updateHandleDrawable(mTextSelectHandleRight, false);
             updateHandleDrawable(mTextSelectHandle, false);
+            igTintGlassHandles(color);
         }
     }
 

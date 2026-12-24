@@ -33,11 +33,18 @@ import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.animation.Interpolator;
 
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
 import androidx.annotation.Keep;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.BaseCell;
+import org.telegram.ui.Components.liquidum.GlassSpring;
+import org.telegram.ui.Components.liquidum.LensFlex;
+import org.telegram.ui.Components.liquidum.LensLift;
+import org.telegram.ui.Components.liquidum.LiquidLensRenderer;
 
 import me.vkryl.android.animator.BoolAnimator;
 
@@ -135,7 +142,137 @@ public class Switch extends View implements Theme.Colorable {
             return;
         }
         progress = value;
+        if (checkAnimator == null && !igMoving) {
+            // a jump (not animated): the glass switch is there at once
+            igPos.snap(value);
+            igSweep.snap(value);
+        }
         invalidate();
+    }
+
+    /* iGram: the Liquidum switch (NeoUI's GlassSwitch, engine/controls/switch.dart): UIKit's 63 x 28pt capsule track,
+     * a 37 x 24pt white thumb inset 2pt that is the small liquid lens (58 x 38.33pt lifted) on Android 13+; the thumb
+     * travels on (452, 44.8), the track sweeps from its off gray to green on (49, 14), the lens lifts on (800, 31) and
+     * falls on (209, 19.5), lifted for at least 0.15s by a tap. */
+    private static final float IG_W = 63, IG_H = 28, IG_INSET = 2, IG_THUMB_W = 37, IG_THUMB_H = 24;
+    private static final float IG_LIFTED_W = 58, IG_LIFTED_H = 38.33f;
+    private final GlassSpring igPos = GlassSpring.physical(1, 452, 44.8, 0, 1e-3);
+    private final GlassSpring igSweep = GlassSpring.physical(1, 49, 14, 0, 1e-3);
+    private final LensLift igLift = new LensLift(800, 31, 209, 19.5, 0, 0.15);
+    private final LensFlex igFlex = LensFlex.forWidth(IG_THUMB_W);
+    private LiquidLensRenderer igLens;
+    private final RectF igRect = new RectF();
+    private final Paint igPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private boolean igMoving;
+    private long igLastNs;
+    private double igClock;
+    private float igLastX = Float.NaN;
+    private float igVelocity;
+    private final Runnable igTick = this::igTick;
+
+    private boolean igGlassStyle() {
+        return !CherrygramAppearanceConfig.INSTANCE.getOneUI_SwitchStyle() && overrideColorProgress == 0 && iconDrawable == null;
+    }
+
+    private void igWake() {
+        if (!igMoving) {
+            igMoving = true;
+            igLastNs = 0;
+            postOnAnimation(igTick);
+        }
+    }
+
+    private void igTick() {
+        final long now = System.nanoTime();
+        final double dt = igLastNs == 0 ? 0 : Math.min(0.1, (now - igLastNs) / 1e9);
+        igLastNs = now;
+        igClock += dt;
+        final float x = (float) igPos.value * (IG_W - 2 * IG_INSET - IG_THUMB_W);
+        if (!Float.isNaN(igLastX) && dt > 0) {
+            igVelocity = (float) ((x - igLastX) / dt);
+        }
+        igLastX = x;
+        igFlex.aim();
+        final int slices = Math.max(1, (int) Math.ceil(dt / 0.004));
+        final double h = dt / slices;
+        for (int i = 0; i < slices; i++) {
+            igPos.step(h);
+            igSweep.step(h);
+            igFlex.advance(h, igVelocity, false);
+        }
+        final boolean lifting = igLift.tick(igClock);
+        invalidate();
+        if (attachedToWindow && (lifting || !igPos.isSettled() || !igSweep.isSettled() || !igFlex.isSettled())) {
+            postOnAnimation(igTick);
+        } else {
+            igMoving = false;
+            igLastX = Float.NaN;
+            igVelocity = 0;
+        }
+    }
+
+    /** UIKit's switch is 63pt wide: a cell's 39dp slot grows about its center to hold it (its center stays). */
+    private void igFitSlot() {
+        final ViewGroup.LayoutParams lp = getLayoutParams();
+        if (!(lp instanceof FrameLayout.LayoutParams) || CherrygramAppearanceConfig.INSTANCE.getOneUI_SwitchStyle()) {
+            return;
+        }
+        final FrameLayout.LayoutParams flp = (FrameLayout.LayoutParams) lp;
+        final int want = AndroidUtilities.dp(IG_W + 2);
+        if (flp.width > 0 && flp.width < want && flp.width >= AndroidUtilities.dp(36)) {
+            final int grow = (want - flp.width) / 2;
+            flp.leftMargin = Math.max(0, flp.leftMargin - grow);
+            flp.rightMargin = Math.max(0, flp.rightMargin - grow);
+            flp.width = want;
+            setLayoutParams(flp);
+        }
+    }
+
+    private void igDraw(Canvas canvas) {
+        final float d = AndroidUtilities.density;
+        final float s = Math.min(1f, getMeasuredWidth() / (IG_W * d));
+        final float k = d * s;
+        final float left = (getMeasuredWidth() - IG_W * k) / 2f;
+        final float top = (getMeasuredHeight() - IG_H * k) / 2f;
+        final boolean dark = Theme.isCurrentThemeDark();
+        final int off = dark ? 0x4DEBEBF5 : 0x4D3C3C43;
+        final int on = dark ? 0xFF30D158 : 0xFF34C759;
+        final int trackColor = androidx.core.graphics.ColorUtils.blendARGB(off, on, (float) Math.max(0, Math.min(1, igSweep.value)));
+        final float enabledAlpha = isEnabled() ? 1f : 0.5f;
+
+        final float pos = (float) igPos.value;
+        final float lift = igLift.lift();
+        final float growth = Math.max(0f, igLift.growth());
+        final float tw = (IG_THUMB_W + (IG_LIFTED_W - IG_THUMB_W) * growth) * igFlex.scaleX();
+        final float th = (IG_THUMB_H + (IG_LIFTED_H - IG_THUMB_H) * growth) * igFlex.scaleY();
+        final float cx = left + (IG_INSET + IG_THUMB_W / 2f + pos * (IG_W - 2 * IG_INSET - IG_THUMB_W) + igFlex.drift()) * k;
+        final float cy = top + IG_H * k / 2f;
+
+        if (lift > 0.001f && Build.VERSION.SDK_INT >= 33 && canvas.isHardwareAccelerated()) {
+            if (igLens == null) {
+                igLens = new LiquidLensRenderer(LiquidLensRenderer.SMALL, IG_LIFTED_H);
+                igLens.setRestPaint(0xFFFFFFFF);
+            }
+            // the lens's shadow toward a gray from the control's tint (lensShadowColor): black at the switch's tints
+            igLens.setShadowColor(0xFF000000);
+            final Canvas rc = igLens.beginContent(getMeasuredWidth(), getMeasuredHeight());
+            igPaint.setColor(Theme.multAlpha(trackColor, enabledAlpha));
+            igRect.set(left, top, left + IG_W * k, top + IG_H * k);
+            rc.drawRoundRect(igRect, IG_H * k / 2f, IG_H * k / 2f, igPaint);
+            igLens.endContent();
+            igLens.drawContent(canvas);
+            igRect.set(cx - tw * k / 2f, cy - th * k / 2f, cx + tw * k / 2f, cy + th * k / 2f);
+            igLens.draw(canvas, null, igRect, lift, (float) Math.sqrt(igFlex.scaleX() * igFlex.scaleY()), dark,
+                Theme.getColor(Theme.key_windowBackgroundWhite, resourcesProvider) | 0xFF000000, enabledAlpha);
+            return;
+        }
+        igPaint.setColor(Theme.multAlpha(trackColor, enabledAlpha));
+        igRect.set(left, top, left + IG_W * k, top + IG_H * k);
+        canvas.drawRoundRect(igRect, IG_H * k / 2f, IG_H * k / 2f, igPaint);
+        // the resting thumb: white, with UIKit's soft shadow (paint3)
+        igRect.set(cx - tw * k / 2f, cy - th * k / 2f, cx + tw * k / 2f, cy + th * k / 2f);
+        paint3.setColor(Theme.multAlpha(0xFFFFFFFF, enabledAlpha));
+        canvas.drawRoundRect(igRect, igRect.height() / 2f, igRect.height() / 2f, paint3);
     }
 
     @Keep
@@ -255,6 +392,12 @@ public class Switch extends View implements Theme.Colorable {
     }
 
     private void animateToCheckedState(boolean newCheckedState) {
+        // iGram: the glass switch's own motion (a tap lifts the lens, the thumb travels, the track sweeps)
+        igPos.target = newCheckedState ? 1 : 0;
+        igSweep.target = newCheckedState ? 1 : 0;
+        igLift.down(Double.NaN);
+        igLift.up(Double.NaN);
+        igWake();
         checkAnimator = ObjectAnimator.ofFloat(this, "progress", newCheckedState ? 1 : 0);
         checkAnimator.setDuration(200);
 
@@ -290,6 +433,7 @@ public class Switch extends View implements Theme.Colorable {
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         attachedToWindow = true;
+        igFitSlot();
     }
 
     @Override
@@ -404,6 +548,10 @@ public class Switch extends View implements Theme.Colorable {
     @Override
     protected void onDraw(Canvas canvas) {
         if (getVisibility() != VISIBLE) {
+            return;
+        }
+        if (igGlassStyle()) {
+            igDraw(canvas);
             return;
         }
 

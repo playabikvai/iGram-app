@@ -34,6 +34,10 @@ import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.glass.GlassTabView;
+import org.telegram.ui.Components.liquidum.GlassSpring;
+import org.telegram.ui.Components.liquidum.LensFlex;
+import org.telegram.ui.Components.liquidum.LensLift;
+import org.telegram.ui.Components.liquidum.LiquidLensRenderer;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -348,6 +352,70 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         lensShinePaint.setStyle(Paint.Style.FILL);
     }
 
+    /* iGram: the Liquidum tab bar (NeoUI's GlassTabBar physics and lens.frag, Android 13+): the lens lifts on UIKit's
+     * large lens springs (LensLift), flexes as a soft body with the bar's -14.8pt drift (LensFlex), outgrows the pill
+     * by 8pt a side when lifted; the platter swells 3.55% while pressed (rise 541.5/29.09, fall 304.6/20.94). */
+    private LiquidLensRenderer neoLens;
+    private final LensLift neoLift = new LensLift(LensLift.LARGE);
+    private final LensFlex neoFlex = new LensFlex(-14.8);
+    private final GlassSpring neoSwell = new GlassSpring(0.27, 0.625, 1, 1e-5);
+    private static final double NEO_PRESSED_SCALE = 1.0355;
+    private static final float NEO_LIFT_OUTSET = 8f;
+    private final RectF neoLensRect = new RectF();
+    private long neoLastFrameNs;
+    private double neoClock;
+    private float neoLastX = Float.NaN;
+    private float neoVelocity;
+    private boolean neoTicking;
+    private final Runnable neoTick = this::neoTick;
+
+    private void neoWake() {
+        if (!neoTicking) {
+            neoTicking = true;
+            neoLastFrameNs = 0;
+            postOnAnimation(neoTick);
+        }
+    }
+
+    private void neoPlatterPressed(boolean pressed) {
+        if (pressed) {
+            neoSwell.configure(GlassSpring.responseOf(541.54208), GlassSpring.ratioOf(541.54208, 29.088821));
+            neoSwell.target = NEO_PRESSED_SCALE;
+        } else {
+            neoSwell.configure(GlassSpring.responseOf(304.61742), GlassSpring.ratioOf(304.61742, 20.943951));
+            neoSwell.target = 1;
+        }
+        neoWake();
+    }
+
+    private void neoTick() {
+        final long now = System.nanoTime();
+        final double dt = neoLastFrameNs == 0 ? 0 : Math.min(0.1, (now - neoLastFrameNs) / 1e9);
+        neoLastFrameNs = now;
+        neoClock += dt;
+        final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
+        if (!Float.isNaN(neoLastX) && dt > 0) {
+            neoVelocity = (float) ((x - neoLastX) / AndroidUtilities.density / dt);
+        }
+        neoLastX = x;
+        neoFlex.advance(dt, neoVelocity, false);
+        neoSwell.stepSliced(dt);
+        final boolean lifting = neoLift.tick(neoClock);
+        final float scale = (float) neoSwell.value;
+        if (getScaleX() != scale || getScaleY() != scale) {
+            setScaleX(scale);
+            setScaleY(scale);
+        }
+        invalidate();
+        if (lifting || !neoFlex.isSettled() || !neoSwell.isSettled() || drawCustomSelector) {
+            postOnAnimation(neoTick);
+        } else {
+            neoTicking = false;
+            neoLastX = Float.NaN;
+            neoVelocity = 0;
+        }
+    }
+
     private boolean canDrawLens(Canvas canvas) {
         return Build.VERSION.SDK_INT >= 29
                 && canvas.isHardwareAccelerated()
@@ -372,6 +440,9 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
         lensTapAnimating = true;
         setSkipDrawSelector(true);
+        neoLift.down(Double.NaN);
+        neoLift.up(Double.NaN);
+        neoWake();
         selectedTabPositionX.animateToFinalPosition(getCenterX(to));
     }
 
@@ -381,6 +452,29 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
             final float x = animatedLongSelectedViewCenterX + animatedLongSelectedViewOffsetX;
             final float sWidth = getInterpolatedWidthByX(x, this);
             final float sHeight = getHeight() - getPaddingTop() - getPaddingBottom();
+
+            if (Build.VERSION.SDK_INT >= 33 && canDrawLens(canvas)) {
+                if (neoLens == null) {
+                    neoLens = new LiquidLensRenderer(LiquidLensRenderer.LARGE, 70);
+                    neoLens.setBarOptics();
+                }
+                final float density = AndroidUtilities.density;
+                final float out = NEO_LIFT_OUTSET * density * neoLift.growth();
+                final float w = (sWidth + 2 * out) * neoFlex.scaleX();
+                final float h = Math.min(getHeight(), (sHeight + 2 * out) * neoFlex.scaleY());
+                final float cx = x + neoFlex.drift() * density;
+                neoLensRect.set(cx - w / 2f, (getHeight() - h) / 2f, cx + w / 2f, (getHeight() + h) / 2f);
+                final Canvas rc = neoLens.beginContent(getWidth(), getHeight());
+                super.dispatchDraw(rc);
+                neoLens.endContent();
+                neoLens.drawContent(canvas);
+                final boolean dark = Theme.isCurrentThemeDark();
+                neoLens.draw(canvas, getBackground(), neoLensRect, neoLift.lift(),
+                        (float) Math.sqrt(neoFlex.scaleX() * neoFlex.scaleY()), dark,
+                        dark ? 0xFF1C1C1E : 0xFFF5F5F7, 1f);
+                neoWake();
+                return;
+            }
 
             if (canDrawLens(canvas)) {
                 // speed of the lens in px per frame drives the stretch, eased so it relaxes smoothly
@@ -489,9 +583,10 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         scaleY.setSpring(new SpringForce(1f)
             .setStiffness(250)
             .setDampingRatio(0.25f));
+        // iGram: NeoUI's lens position spring (physics.dart _catchUp: 0.405s response, damping 0.85)
         selectedTabPositionX.setSpring(new SpringForce(1f)
-            .setStiffness(SpringForce.STIFFNESS_MEDIUM)
-            .setDampingRatio(SpringForce.DAMPING_RATIO_LOW_BOUNCY));
+            .setStiffness((float) ((2 * Math.PI / 0.405) * (2 * Math.PI / 0.405)))
+            .setDampingRatio(0.85f));
         selectedTabPositionX.addEndListener((animation, canceled, value, velocity) -> {
             if (lensTapAnimating && !MainTabsLayout.this.isInLongPress) {
                 lensTapAnimating = false;
@@ -643,7 +738,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
 
         private void longTouchStart() {
-            animatorIsScaled.setValue(true, true);
+            neoLift.down(Double.NaN);
+            neoPlatterPressed(true);
 
             /*
             if (!scaleX.isRunning()) {
@@ -656,7 +752,8 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
 
         private void longTouchEnd() {
-            animatorIsScaled.setValue(false, true);
+            neoLift.up(Double.NaN);
+            neoPlatterPressed(false);
 
             /*
             if (!scaleX.isRunning()) {

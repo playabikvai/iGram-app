@@ -28,6 +28,7 @@ import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.utils.RadiiUtils;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.Blur3HashImpl;
@@ -830,7 +831,10 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             impl = directImpl(drawn);
         }
         impl.draw(canvas, drawn);
-        drawRim(canvas, getAlpha() / 255f);
+        // iGram: the Liquidum glass lights its own rim (glass.frag): the old nine-patch rim would light it twice
+        if (!(impl == renderNodeImpl && renderNodeImpl != null && renderNodeImpl.hasLiquidGlass())) {
+            drawRim(canvas, getAlpha() / 255f);
+        }
     }
 
     private static GlassSource softwareSource(GlassSource source) {
@@ -929,6 +933,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
 
         /* The render node implementation's own */
+
+        /** iGram: whether the Liquidum glass draws this glass (it lights its own rim). */
+        boolean hasLiquidGlass() {
+            return false;
+        }
 
         void setClipToOutline(boolean clipToOutline) {
 
@@ -1320,6 +1329,12 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             renderNode.endRecording();
         }
 
+        /** iGram: whether the Liquidum glass (NeoUI's glass.frag) draws this glass. */
+        @Override
+        boolean hasLiquidGlass() {
+            return liquidGlassEffect != null;
+        }
+
         @Override
         void draw(Canvas canvas, GlassSource source) {
             if (!renderNode.hasDisplayList() || invalidated) {
@@ -1327,12 +1342,23 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             }
 
             final int color = Theme.multAlpha(shadowColor, renderNode.getAlpha() * shadowAlpha);
-            if (Color.alpha(color) != 0) {
+            if (liquidGlassEffect != null && Color.alpha(shadowColor) != 0) {
+                // iGram: NeoUI's glass shadow (glass_render.dart, appearance.dart): 8pt down, sigma 16.4pt, its strength
+                // by the glass's height, 0.5 light and 0.4 dark up to 48pt (light over a 0.3 black fill)
+                final RectF body = boundProps.body;
+                final float h = Math.min(body.width(), body.height()) / Math.max(AndroidUtilities.density, 0.1f);
+                final float t = Math.max(0, Math.min(112, h - 48)) / 2240f;
+                final boolean dark = Theme.isCurrentThemeDark();
+                final float strength = dark ? (0.4f - 3 * t) * 0.093f : (0.5f - 5 * t) * (0.093f + 0.966f * 0.3f);
+                final float sigma = dpf2(16.4f);
+                paintShadow.setShadowLayer(Math.max(1f, (sigma - 0.5f) / 0.57735f), 0, dpf2(8), Theme.multAlpha(0xFF000000, strength * renderNode.getAlpha() * shadowAlpha));
+                boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
+            } else if (Color.alpha(color) != 0) {
                 paintShadow.setShadowLayer(shadowLayerRadius, shadowLayerDx, shadowLayerDy, color);
                 boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
             }
             final int outlineShadow = Theme.multAlpha(outlineShadowColor, renderNode.getAlpha() * shadowAlpha);
-            if (Color.alpha(outlineShadow) != 0) {
+            if (Color.alpha(outlineShadow) != 0 && liquidGlassEffect == null) {
                 paintShadow.setShadowLayer(OUTLINE_SHADOW_RADIUS, 0, 0, outlineShadow);
                 boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
             }

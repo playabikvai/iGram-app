@@ -1,0 +1,256 @@
+// iGram Liquidum port: lens.frag and lens_material.glsl of NeoUI's glass engine (packages/flutter/neoui/shaders,
+// adapted from Liquidum 1.1.0, https://github.com/mohamedalsamrai/liquidum, Copyright (c) 2026 Mohammed
+// AL-Samarraie, MIT License), line by line in AGSL. Appended to liquidum_glass_material.agsl by LiquidumShaders.
+//
+// UIKit's liquid lens (_UILiquidLensView) on its own, over what is painted behind it (img: the node's content, the
+// tab bar's platter and tabs, a switch's track): at rest the resting pill, lifted the lens's material over the warped
+// backdrop, seen through an inner refraction, dispersed near the edge, its rim over it and its shadow around it.
+// The output is the lens and its shadow only, drawn over the content.
+
+uniform float4 uPass;      // unused, unused, pixels per point, ovalization
+uniform float4 uLens;      // lens as drawn: center.xy, half size.xy (pixels)
+uniform float4 uOptics;    // lift progress, lens scale, unused, stages (bit mask)
+uniform float4 uLensRim;   // lens rim matrix: chroma gain, luma weight, lift; unused
+uniform float4 uPill;      // resting pill matrix: chroma gain, luma weight, lift; unused
+uniform float4 uShow;      // how much the lens shows (its opacity); unused x3
+uniform float4 uInner;     // inner refraction amount and height (points), edge blur sigma (points), shadow strength
+uniform float4 uFace;      // face black point, rim strength, warp (points), unused
+uniform float4 uMore;      // saturation, top shade, edge blur depth (points), dispersion scale
+uniform float4 uShade;     // the shadow's fill color (.rgb); unused
+uniform float4 uRimShade;  // shaded rim matrix: chroma gain, luma weight, lift; its strength (0: the bar's rim)
+uniform float4 uRestBright; // the resting pill's tint over white glass (.rgb) with its alpha
+uniform float4 uRestDark;   // over black glass (.rgb), .w: painted
+uniform float4 uLensBright; // the lifted lens's tint, the same way
+uniform float4 uLensDark;
+
+// ---- UIKit's numbers, in the lens's own points (lens_material.glsl).
+const float kWarp = 9.0;
+const float kWarpHeight = 36.0;
+const float kLensInner = 17.5;
+const float kLensInnerHeight = 7.0;
+const float kLensTone = 0.97;
+const float kAberrationDepth = 14.0;
+const float2x2 kAberration = float2x2(-1.499, 2.235, 5.925, 0.706);
+const float kRestBlur = 2.22;
+const float kMaterialFade = 4.0;
+const float kLensRimCurvature = 0.8;
+const float3 kLensShadow = float3(7.0, 5.49, 0.05);
+const float kLensShadowStrength = 0.1086;
+const float kLensShadowReach = 9.21;
+const float kLensTopShade = 0.06;
+
+const float kWarpStage = 1.0;
+const float kInnerStage = 2.0;
+const float kDispersionStage = 4.0;
+const float kRestStage = 16.0;
+const float kRimStage = 64.0;
+const float kShadowStage = 128.0;
+
+bool stage(float bit) {
+  return mod(floor(uOptics.w / bit), 2.0) > 0.5;
+}
+
+// erfc(x) / 2 for a gaussian edge: Abramowitz and Stegun 7.1.26 (glass_material.glsl).
+float gaussEdge(float z) {
+  float x = abs(z) * 0.70710678;
+  float t = 1.0 / (1.0 + 0.3275911 * x);
+  float e = t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 +
+            t * (-1.453152027 + t * 1.061405429)))) * exp(-x * x);
+  return z >= 0.0 ? 0.5 * e : 1.0 - 0.5 * e;
+}
+
+float shadeAt(float d, float3 shadow, float reach) {
+  if (d >= reach) {
+    return 0.0;
+  }
+  return gaussEdge((d - shadow.z) / shadow.y);
+}
+
+// ---- Geometry, in pixels.
+
+float capsule(float2 p, float4 s) {
+  return roundBox(p, s, min(s.z, s.w));
+}
+
+float2 outward(float2 p, float4 s, float oval) {
+  return roundOutward(p, s, min(s.z, s.w), oval);
+}
+
+// ---- Lighting.
+
+float3 rim(float3 c, float2 p, float4 shape, float k, float curvature, float3 matrix, float amount) {
+  float depth = max(-capsule(p, shape), 0.0) / k;
+  if (amount <= 0.0 || depth >= kRimHeight + 0.5 / k) {
+    return c;
+  }
+  return rimLight(c, depth, outward(p, shape, 0.0), k, curvature, matrix, amount);
+}
+
+float shade(float2 p, float4 shape, float k, float3 shadow, float reach) {
+  return shadeAt(capsule(p - float2(0.0, shadow.x * k), shape) / k, shadow, reach);
+}
+
+float topShade(float2 q) {
+  if (!stage(kShadowStage)) {
+    return 1.0;
+  }
+  float k = uPass.z * uOptics.y;
+  return 1.0 - kLensTopShade * (1.0 - shade(q, uLens, k, kLensShadow, 1e4));
+}
+
+// ---- Sampling.
+
+float4 lensTexels() {
+  float2 lo = ceil(uLens.xy - uLens.zw) + 0.5;
+  float2 hi = ceil(uLens.xy + uLens.zw) - 0.5;
+  return float4(lo, hi);
+}
+
+float2 innerSourceWith(float2 p, float inner, float height) {
+  if (!stage(kInnerStage)) {
+    return p;
+  }
+  float k = uPass.z * uOptics.y;
+  float depth = max(-capsule(p, uLens), 0.0);
+  return p - outward(p, uLens, uPass.w) * inner * k * sag(depth, height * k);
+}
+
+float2 warpSourceBy(float2 q, float lift, float warp) {
+  float2 r = q;
+  if (stage(kWarpStage)) {
+    float k = uPass.z * uOptics.y;
+    float depth = max(-capsule(q, uLens), 0.0);
+    r += outward(q, uLens, uPass.w) * warp * k * lift * sag(depth, kWarpHeight * k);
+  }
+  float4 t = lensTexels();
+  return clamp(r, t.xy, t.zw);
+}
+
+float coverage(float d, float px) {
+  return clamp(0.5 - d / px, 0.0, 1.0);
+}
+
+// ---- lens.frag.
+
+float3 below(float2 p, float2 j1, float2 j2) {
+  float2 a = 0.5 * j1, b = 0.5 * j2;
+  return 0.25 * (filtered(p - a - b) + filtered(p + a - b) + filtered(p - a + b) + filtered(p + a + b));
+}
+
+// Gaussian blur around p: a Vogel spiral of 16 taps out to 2.5 sigma, each tap filtered.
+float3 blur(float2 p, float sigma) {
+  float3 sum = float3(0.0);
+  float total = 0.0;
+  for (int i = 0; i < 16; i++) {
+    float t = (float(i) + 0.5) / 16.0;
+    float r = sqrt(t) * 2.5;
+    float a = float(i) * 2.39996323;
+    float w = exp(-0.5 * r * r);
+    float2 at = p + float2(cos(a), sin(a)) * r * sigma;
+    sum += filtered(at) * w;
+    total += w;
+  }
+  return sum / total;
+}
+
+float3 base(float2 q, float lift, float edge) {
+  float2 s = warpSourceBy(q, lift, uFace.z);
+  float3 w;
+  if (uFace.z > 0.0) {
+    float2 j1 = warpSourceBy(q + float2(1.0, 0.0), lift, uFace.z) - s;
+    float2 j2 = warpSourceBy(q + float2(0.0, 1.0), lift, uFace.z) - s;
+    w = below(s, j1, j2);
+  } else {
+    w = filtered(s);
+  }
+  float k = uPass.z * uOptics.y;
+  if (edge > 0.0) {
+    w = mix(w, blur(s, uInner.z * k), edge);
+  }
+  if (lift < 1.0 && stage(kRestStage)) {
+    float3 behind = blur(s, kRestBlur * k);
+    float3 rest = tint(uRestDark.w > 0.5 ? behind : vibrant(behind, uPill.xyz), uRestBright, uRestDark);
+    w = mix(rest, w, lift);
+  }
+  return w;
+}
+
+float edgeBlur(float2 p, float lift) {
+  if (uInner.z <= 0.0 || uMore.z <= 0.0) {
+    return 0.0;
+  }
+  float depth = max(-capsule(p, uLens), 0.0) / (uPass.z * uOptics.y);
+  float t = clamp(depth / uMore.z, 0.0, 1.0) * 4.0;
+  float w = t < 1.0 ? mix(1.0, 0.83, t)
+                    : t < 2.0 ? mix(0.83, 0.71, t - 1.0)
+                              : t < 3.0 ? mix(0.71, 0.42, t - 2.0) : mix(0.42, 0.0, t - 3.0);
+  return w * clamp(kMaterialFade * lift, 0.0, 1.0);
+}
+
+float3 material(float2 p, float lift, float tone) {
+  float2 inner = innerSourceWith(p, uInner.x, uInner.y);
+  float3 b = base(inner, lift, edgeBlur(p, lift));
+  b += uFace.x * (1.0 - b);
+  b = mix(float3(dot(b, kLuma)), b, uMore.x);
+  return tint(b * tone * mix(1.0, topShade(inner), uMore.y), uLensBright, uLensDark);
+}
+
+float3 highlight(float3 c, float2 p, float k, float amount) {
+  float depth = max(-capsule(p, uLens), 0.0) / k;
+  if (amount <= 0.0 || depth >= kRimHeight + 0.5 / k) {
+    return c;
+  }
+  float u = min(depth / kRimHeight, 1.0);
+  float band = (1.0 - kLensRimCurvature * u) * clamp((kRimHeight - depth) * k * 2.0 + 0.5, 0.0, 1.0);
+  float s = dot(outward(p, uLens, 0.0), kLight);
+  c = mix(c, vibrant(c, uLensRim.xyz), smoothstep(-0.2, 0.96, s) * band * uFace.y * amount);
+  return mix(c, vibrant(c, uRimShade.xyz), smoothstep(-0.2, 0.96, -s) * band * uRimShade.w * amount);
+}
+
+half4 main(float2 fragCoord) {
+  float2 p = fragCoord;
+  float px = uPass.z;
+  float lift = uOptics.x;
+  float show = uShow.x;
+
+  float d = capsule(p, uLens);
+  float a = coverage(d, 1.0);
+  float k = px * uOptics.y;
+  float fade = clamp(kMaterialFade * lift, 0.0, 1.0);
+  float shadow = 0.0;
+  if (a < 1.0 && fade > 0.0 && stage(kShadowStage)) {
+    shadow = uInner.w * fade * shade(p, uLens, k, kLensShadow, kLensShadowReach);
+  }
+  if (a <= 0.0) {
+    return half4(float4(uShade.rgb * shadow, shadow) * show);
+  }
+  float depth = max(-d, 0.0);
+  float tone = stage(kInnerStage) ? kLensTone : 1.0;
+  float3 c = fade < 1.0 ? base(p, lift, edgeBlur(p, lift)) : float3(0.0);
+  if (fade > 0.0) {
+    float3 glass = material(p, lift, tone);
+    float spread = clamp(1.0 - depth / (kAberrationDepth * uMore.w * k), 0.0, 1.0);
+    if (spread > 0.0 && stage(kDispersionStage)) {
+      float2 v = kAberration * ((p - uLens.xy) / uLens.zw) * uMore.w * k;
+      float4 texels = lensTexels();
+      float3 dispersed = float3(0.0);
+      for (int i = 0; i < 7; i++) {
+        float t = float(i - 3) / 3.0;
+        float3 w = float3(max(t, 0.0) * 0.5, (1.0 - abs(t)) / 3.0, max(-t, 0.0) * 0.5);
+        float2 at = clamp(p + v * t, texels.xy, texels.zw);
+        float3 s = i == 3 ? glass
+                          : capsule(at, uLens) < 0.0
+                                ? material(at, lift, tone)
+                                : below(at, float2(1.0, 0.0), float2(0.0, 1.0));
+        dispersed += w * s;
+      }
+      glass = mix(glass, dispersed, spread);
+    }
+    c = mix(c, glass, fade);
+  }
+  if (stage(kRimStage)) {
+    c = uRimShade.w > 0.0 ? highlight(c, p, k, fade)
+                          : rim(c, p, uLens, k, kLensRimCurvature, uLensRim.xyz, fade * uFace.y);
+  }
+  return half4(float4(c * a + uShade.rgb * (1.0 - a) * shadow, a + (1.0 - a) * shadow) * show);
+}
