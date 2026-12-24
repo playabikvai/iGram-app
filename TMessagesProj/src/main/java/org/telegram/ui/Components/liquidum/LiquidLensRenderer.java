@@ -51,6 +51,10 @@ public final class LiquidLensRenderer {
     // the resting pill's tint, painted (a switch's white thumb): none for the tab bar's
     private int restPaint;
     private int width, height;
+    // the tab bar's tabs (backdrop.frag's content growth and edge pull): centres x, count, centre y
+    private final float[] tabCenters = new float[6];
+    private int tabCount;
+    private float tabCenterY;
 
     public LiquidLensRenderer(int variant, float liftedHeightPt) {
         setOptics(variant, liftedHeightPt, 9);
@@ -102,6 +106,18 @@ public final class LiquidLensRenderer {
     /** The resting pill painted with a color as it is (GlassTint.paint): the switch's and slider's white thumb. */
     public void setRestPaint(int color) {
         restPaint = color;
+    }
+
+    /**
+     * The tab bar's tabs, for backdrop.frag's lifted content: each tab's centre x (pixels of the owner, up to 6), their
+     * centre y. Count 0 (the default): not a tab bar, nothing grows.
+     */
+    public void setTabs(float[] centersX, int count, float centerY) {
+        tabCount = Math.min(Math.max(count, 0), tabCenters.length);
+        for (int i = 0; i < tabCenters.length; i++) {
+            tabCenters[i] = i < tabCount ? centersX[i] : 0f;
+        }
+        tabCenterY = centerY;
     }
 
     /** Starts recording what the lens floats over, a width × height area of the owner. */
@@ -157,6 +173,8 @@ public final class LiquidLensRenderer {
         }
         shader.setFloatUniform("uLensBright", 0f, 0f, 0f, 0f);
         shader.setFloatUniform("uLensDark", 0f, 0f, 0f, 0f);
+        shader.setFloatUniform("uTabsA", tabCenters[0], tabCenters[1], tabCenters[2], tabCenters[3]);
+        shader.setFloatUniform("uTabsB", tabCenters[4], tabCenters[5], tabCount, tabCenterY);
         shader.setFloatUniform("underlay", Color.red(underlay) / 255f, Color.green(underlay) / 255f, Color.blue(underlay) / 255f, 1f);
         lensNode.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "img"));
         final Canvas c = lensNode.beginRecording();

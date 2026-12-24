@@ -416,6 +416,23 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
         }
     }
 
+    private final float[] neoTabCenters = new float[6];
+
+    /** The visible tabs' centres for the lens's lifted content (backdrop.frag's 16% growth and edge pull). */
+    private void neoUpdateTabCenters() {
+        int n = 0;
+        float cy = getHeight() / 2f;
+        for (int a = 0, N = getChildCount(); a < N && n < neoTabCenters.length; a++) {
+            final View child = getChildAt(a);
+            if (!isViewVisible(child)) {
+                continue;
+            }
+            neoTabCenters[n++] = child.getX() + child.getWidth() / 2f;
+            cy = child.getY() + child.getHeight() / 2f;
+        }
+        neoLens.setTabs(neoTabCenters, n, cy);
+    }
+
     private boolean canDrawLens(Canvas canvas) {
         return Build.VERSION.SDK_INT >= 29
                 && canvas.isHardwareAccelerated()
@@ -464,6 +481,7 @@ public class MainTabsLayout extends AnimatedLinearLayout implements ItemOptions.
                 final float h = Math.min(getHeight(), (sHeight + 2 * out) * neoFlex.scaleY());
                 final float cx = x + neoFlex.drift() * density;
                 neoLensRect.set(cx - w / 2f, (getHeight() - h) / 2f, cx + w / 2f, (getHeight() + h) / 2f);
+                neoUpdateTabCenters();
                 final Canvas rc = neoLens.beginContent(getWidth(), getHeight());
                 super.dispatchDraw(rc);
                 neoLens.endContent();

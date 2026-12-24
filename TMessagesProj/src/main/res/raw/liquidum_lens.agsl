@@ -22,6 +22,8 @@ uniform float4 uRestBright; // the resting pill's tint over white glass (.rgb) w
 uniform float4 uRestDark;   // over black glass (.rgb), .w: painted
 uniform float4 uLensBright; // the lifted lens's tint, the same way
 uniform float4 uLensDark;
+uniform float4 uTabsA;      // the tab bar's tab centres 0-3, x (pixels)
+uniform float4 uTabsB;      // tab centres 4-5, x; how many tabs (0: not a tab bar); the tabs' centre y (pixels)
 
 // ---- UIKit's numbers, in the lens's own points (lens_material.glsl).
 const float kWarp = 9.0;
@@ -129,6 +131,46 @@ float coverage(float d, float px) {
   return clamp(0.5 - d / px, 0.0, 1.0);
 }
 
+// ---- Lifted content (backdrop.frag's glyphs, contentLensed and contentInMaterial): the tabs seen in the lifted
+// lens, each grown 16% about its center at full lift and pulled inward near the lens's edge by two displacement maps
+// of 17.5pt at full lift (14pt high in the material, then 11.2pt high). The lens's image holds the platter and the tabs
+// together, so the platter under the tabs moves with them (it is flat glass there).
+const float kContentLens = 17.5;
+const float kContentLensHeight = 11.2;
+const float kContentMaterialHeight = 14.0;
+const float kContentGrowth = 0.16;
+
+float tabCenter(int i) {
+  return i == 0 ? uTabsA.x : i == 1 ? uTabsA.y : i == 2 ? uTabsA.z : i == 3 ? uTabsA.w : i == 4 ? uTabsB.x : uTabsB.y;
+}
+
+float2 magnify(float2 p, float lift) {
+  if (uTabsB.z < 0.5 || lift <= 0.0) {
+    return p;
+  }
+  float k = uPass.z * uOptics.y;
+  float depth = max(-capsule(p, uLens), 0.0);
+  float2 r = p - outward(p, uLens, uPass.w) * kContentLens * k * lift * sag(depth, kContentMaterialHeight * k);
+  float depth2 = max(-capsule(r, uLens), 0.0);
+  float2 s = r - outward(r, uLens, uPass.w) * kContentLens * k * lift * sag(depth2, kContentLensHeight * k);
+  float cx = s.x;
+  float best = 1e9;
+  for (int i = 0; i < 6; i++) {
+    if (float(i) < uTabsB.z) {
+      float c = tabCenter(i);
+      float dist = abs(s.x - c);
+      if (dist < best) {
+        best = dist;
+        cx = c;
+      }
+    }
+  }
+  float2 center = float2(cx, uTabsB.w);
+  float2 v = center + (s - center) / (1.0 + kContentGrowth * lift);
+  float4 t = lensTexels();
+  return clamp(v, t.xy, t.zw);
+}
+
 // ---- lens.frag.
 
 float3 below(float2 p, float2 j1, float2 j2) {
@@ -225,9 +267,10 @@ half4 main(float2 fragCoord) {
   }
   float depth = max(-d, 0.0);
   float tone = stage(kInnerStage) ? kLensTone : 1.0;
-  float3 c = fade < 1.0 ? base(p, lift, edgeBlur(p, lift)) : float3(0.0);
+  float2 pm = magnify(p, lift);
+  float3 c = fade < 1.0 ? base(pm, lift, edgeBlur(p, lift)) : float3(0.0);
   if (fade > 0.0) {
-    float3 glass = material(p, lift, tone);
+    float3 glass = material(pm, lift, tone);
     float spread = clamp(1.0 - depth / (kAberrationDepth * uMore.w * k), 0.0, 1.0);
     if (spread > 0.0 && stage(kDispersionStage)) {
       float2x2 aberration = float2x2(-1.499, 2.235, 5.925, 0.706);
@@ -240,7 +283,7 @@ half4 main(float2 fragCoord) {
         float2 at = clamp(p + v * t, texels.xy, texels.zw);
         float3 s = i == 3 ? glass
                           : capsule(at, uLens) < 0.0
-                                ? material(at, lift, tone)
+                                ? material(magnify(at, lift), lift, tone)
                                 : below(at, float2(1.0, 0.0), float2(0.0, 1.0));
         dispersed += w * s;
       }
