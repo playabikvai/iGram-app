@@ -9124,6 +9124,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     /** NeoUI's soft scroll edge on each page's list, its edge line at the header's bottom (the container's pixels). */
     private void igramUpdateScrollEdges(int headerBottom) {
+        igramUpdateEditButton();
         if (Build.VERSION.SDK_INT < 33 || viewPages == null) {
             return;
         }
@@ -9192,6 +9193,28 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         igramEditButton.setMinWidth(dp(44));
         igramEditButton.setOnClickListener(v -> igramToggleEdit());
         actionBar.addView(igramEditButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 44, Gravity.LEFT | Gravity.BOTTOM, 10, 0, 0, 6));
+    }
+
+    /**
+     * The Edit capsule follows the header: it fades out with the search opening, and is gone while chats are being
+     * picked (the action mode's own close sits there) and where the title is not centered (it would sit on it).
+     * Called on the list's draw; it only touches the view when something changed.
+     */
+    private void igramUpdateEditButton() {
+        if (igramEditButton == null) {
+            return;
+        }
+        final boolean allowed = uz.unnarsx.cherrygram.core.configs.CherrygramAppearanceConfig.INSTANCE.getCenterTitle()
+                && !inPreviewMode && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment())
+                && (actionBar == null || !actionBar.isActionModeShowed());
+        final int visibility = allowed ? View.VISIBLE : View.GONE;
+        if (igramEditButton.getVisibility() != visibility) {
+            igramEditButton.setVisibility(visibility);
+        }
+        final float alpha = 1f - searchAnimationProgress;
+        if (igramEditButton.getAlpha() != alpha) {
+            igramEditButton.setAlpha(alpha);
+        }
     }
 
     /** iOS's Edit: the chats become selectable (the action mode, with nothing selected yet); Done leaves it. */
