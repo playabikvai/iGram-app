@@ -270,17 +270,7 @@ public class AppIconsPreferencesEntry extends BaseCGPreferencesEntry implements 
     private ArrayList<LauncherIcon> getAvailableIcons() {
         ArrayList<LauncherIcon> icons = new ArrayList<>(Arrays.asList(LauncherIcon.values()));
 
-        if (Build.VERSION.SDK_INT < 27) {
-            icons.removeAll(EnumSet.of(
-                    LauncherIcon.DARK_CHERRY, LauncherIcon.DARK_CHERRY_BRA,
-                    LauncherIcon.WHITE_CHERRY, LauncherIcon.WHITE_CHERRY_BRA,
-                    LauncherIcon.LAGUNA_CHERRY, LauncherIcon.AQUA_CHERRY,
-                    LauncherIcon.GREEN_CHERRY, LauncherIcon.LAVANDA_CHERRY,
-                    LauncherIcon.VIOLET_SUNSET_CHERRY, LauncherIcon.VIOLET_SUNSET_CHERRY_BRA,
-                    LauncherIcon.SUNSET_CHERRY, LauncherIcon.SUNRISE_CHERRY,
-                    LauncherIcon.TURBO_CHERRY, LauncherIcon.NOX_CHERRY, LauncherIcon.DARK_NY
-            ));
-        }
+        // iGram: every launcher icon is a bitmap adaptive icon, available on all supported Android versions.
         if (getMessagesController().premiumFeaturesBlocked()) {
             icons.removeIf(icon -> icon.premium);
         }
