@@ -215,8 +215,16 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
 
     private int touchSlop;
     private boolean useFastDismiss;
-    public int openDuration = 400;
-    public Interpolator openInterpolator = CubicBezierInterpolator.EASE_OUT_QUINT;
+    /**
+     * iGram: NeoUI's GlassSheet presents and dismisses on a critically damped spring (2π / 18.1, engine/glass_sheet.dart
+     * _SheetMetrics.showResponse); its corners (38pt on top) are in the sheet_shadow_round nine-patch.
+     */
+    public static final Interpolator IGRAM_SHEET_SPRING = new org.telegram.ui.Components.liquidum.NeoSpringInterpolator(
+            org.telegram.ui.Components.liquidum.NeoSpringInterpolator.SHEET_RESPONSE, 1, 410);
+    private static final Interpolator IGRAM_SHEET_SPRING_DISMISS = new org.telegram.ui.Components.liquidum.NeoSpringInterpolator(
+            org.telegram.ui.Components.liquidum.NeoSpringInterpolator.SHEET_RESPONSE, 1, 330);
+    public int openDuration = 410;
+    public Interpolator openInterpolator = IGRAM_SHEET_SPRING;
 
     private TextView titleView;
 
@@ -1369,6 +1377,10 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
         shadowDrawable.getPadding(padding);
         backgroundPaddingLeft = padding.left;
         backgroundPaddingTop = padding.top;
+        // iGram: NeoUI's sheet dims the screen with black at 0.2, 0.48 in the dark
+        if (AndroidUtilities.computePerceivedBrightness(internalBackgroundColor) < 0.721f) {
+            dimBehindAlpha = 122;
+        }
 
         container = new ContainerView(getContext()) {
             @Override
@@ -2262,8 +2274,9 @@ public class BottomSheet extends Dialog implements BaseFragment.AttachedSheet {
                     currentSheetAnimation.setDuration(200);
                     currentSheetAnimation.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 } else {
-                    currentSheetAnimation.setDuration(duration = 250);
-                    currentSheetAnimation.setInterpolator(CubicBezierInterpolator.EASE_OUT);
+                    // iGram: NeoUI's sheet leaves on the spring it came on
+                    currentSheetAnimation.setDuration(duration = 330);
+                    currentSheetAnimation.setInterpolator(IGRAM_SHEET_SPRING_DISMISS);
                 }
                 currentSheetAnimation.addListener(new AnimatorListenerAdapter() {
                     @Override
