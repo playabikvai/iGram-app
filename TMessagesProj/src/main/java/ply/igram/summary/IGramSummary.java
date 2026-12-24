@@ -1,0 +1,269 @@
+/*
+ * iGram — chat summary, made on the phone by Gemini Nano (ML Kit GenAI Summarization through Android AICore).
+ * Free, unlimited and offline, nothing leaves the device; only phones whose AICore ships Gemini Nano support it
+ * (checked at runtime with checkFeatureStatus; everyone else gets a clear "not supported on this phone").
+ * The API reads and writes English, Japanese and Korean only; the summary is asked for in English.
+ * GPL-3.0 (see LICENSE).
+ *
+ * Input: the last loaded messages of the open chat with text (newest MAX_MESSAGES), as "name: text" lines, oldest
+ * first (the API's CONVERSATION format); long input is truncated by the API itself. Work runs on its own thread.
+ * TODO(wt-glass): GlassSheet for the result, NeoToast for errors.
+ */
+package ply.igram.summary;
+
+import android.app.Activity;
+import android.os.Build;
+import android.text.TextUtils;
+
+import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.DialogObject;
+import org.telegram.messenger.FileLog;
+import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessageObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.R;
+import org.telegram.messenger.UserObject;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.ui.ActionBar.AlertDialog;
+import org.telegram.ui.ActionBar.BaseFragment;
+
+import java.util.ArrayList;
+
+public final class IGramSummary {
+
+    private static final int MAX_MESSAGES = 80;
+    private static final int MAX_CHARS = 12000;
+    private static final int MIN_CHARS = 40;
+
+    private static volatile boolean running;
+
+    private IGramSummary() {
+    }
+
+    /** Header ⋮ "Summarize chat". messages: ChatActivity.messages (newest first). */
+    public static void show(BaseFragment fragment, ArrayList<MessageObject> messages) {
+        final Activity activity = fragment != null ? fragment.getParentActivity() : null;
+        if (activity == null || running) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT < 26) {
+            info(fragment, LocaleController.getString(R.string.IG_SummaryUnsupported));
+            return;
+        }
+        final String conversation = buildConversation(fragment.getCurrentAccount(), messages);
+        if (conversation.length() < MIN_CHARS) {
+            info(fragment, LocaleController.getString(R.string.IG_SummaryTooShort));
+            return;
+        }
+        final AlertDialog progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
+        progress.setCanCancel(false);
+        try {
+            progress.show();
+        } catch (Throwable ignore) {
+        }
+        running = true;
+        final Thread worker = new Thread(() -> {
+            final Result result = summarize(conversation);
+            AndroidUtilities.runOnUIThread(() -> {
+                running = false;
+                try {
+                    progress.dismiss();
+                } catch (Throwable ignore) {
+                }
+                if (fragment.getParentActivity() == null) {
+                    return;
+                }
+                if (result.summary != null) {
+                    showResult(fragment, result.summary);
+                } else {
+                    info(fragment, result.error);
+                }
+            });
+        }, "iGramSummary");
+        worker.setPriority(Thread.NORM_PRIORITY - 1);
+        worker.start();
+    }
+
+    private static final class Result {
+        String summary;
+        String error;
+    }
+
+    /** Runs on the worker thread. Every ML Kit class is touched only here, so a missing/unsupported AICore can't crash the chat. */
+    private static Result summarize(String text) {
+        final Result r = new Result();
+        if (!hasAiCore()) {
+            r.error = LocaleController.getString(R.string.IG_SummaryUnsupported);
+            return r;
+        }
+        com.google.mlkit.genai.summarization.Summarizer summarizer = null;
+        try {
+            final com.google.mlkit.genai.summarization.SummarizerOptions options =
+                    com.google.mlkit.genai.summarization.SummarizerOptions.builder(ApplicationLoader.applicationContext)
+                            .setInputType(com.google.mlkit.genai.summarization.SummarizerOptions.InputType.CONVERSATION)
+                            .setOutputType(com.google.mlkit.genai.summarization.SummarizerOptions.OutputType.THREE_BULLETS)
+                            .setLanguage(com.google.mlkit.genai.summarization.SummarizerOptions.Language.ENGLISH)
+                            .setLongInputAutoTruncationEnabled(true)
+                            .build();
+            summarizer = com.google.mlkit.genai.summarization.Summarization.getClient(options);
+            final Object statusValue = summarizer.checkFeatureStatus().get();
+            final int status = statusValue instanceof Integer ? (Integer) statusValue : com.google.mlkit.genai.common.FeatureStatus.UNAVAILABLE;
+            if (status == com.google.mlkit.genai.common.FeatureStatus.UNAVAILABLE) {
+                r.error = LocaleController.getString(R.string.IG_SummaryUnsupported);
+                return r;
+            }
+            if (status == com.google.mlkit.genai.common.FeatureStatus.DOWNLOADABLE) {
+                // first use: AICore fetches the summarization adapter (and Gemini Nano if it isn't there yet)
+                AndroidUtilities.runOnUIThread(() -> toastLong(LocaleController.getString(R.string.IG_SummaryDownloading)));
+                summarizer.downloadFeature(new com.google.mlkit.genai.common.DownloadCallback() {
+                    @Override
+                    public void onDownloadStarted(long bytesToDownload) {
+                    }
+
+                    @Override
+                    public void onDownloadProgress(long totalBytesDownloaded) {
+                    }
+
+                    @Override
+                    public void onDownloadCompleted() {
+                    }
+
+                    @Override
+                    public void onDownloadFailed(com.google.mlkit.genai.common.GenAiException e) {
+                    }
+                }).get();
+            }
+            // DOWNLOADING / AVAILABLE: inference waits for a running download by itself
+            final com.google.mlkit.genai.summarization.SummarizationRequest request =
+                    com.google.mlkit.genai.summarization.SummarizationRequest.builder(text).build();
+            final Object inference = summarizer.runInference(request).get();
+            final String summary = inference instanceof com.google.mlkit.genai.summarization.SummarizationResult
+                    ? ((com.google.mlkit.genai.summarization.SummarizationResult) inference).getSummary() : null;
+            if (TextUtils.isEmpty(summary)) {
+                r.error = LocaleController.getString(R.string.IG_SummaryFailed);
+            } else {
+                r.summary = summary.trim();
+            }
+        } catch (Throwable e) {
+            // NoClassDefFoundError / AICore binding / feature-not-found all end here
+            FileLog.e(e);
+            r.error = isUnsupported(e) ? LocaleController.getString(R.string.IG_SummaryUnsupported) : LocaleController.getString(R.string.IG_SummaryFailed);
+        } finally {
+            if (summarizer != null) {
+                try {
+                    summarizer.close();
+                } catch (Throwable ignore) {
+                }
+            }
+        }
+        return r;
+    }
+
+    /** Gemini Nano lives in the AICore system app; without it there is nothing to ask. */
+    private static boolean hasAiCore() {
+        try {
+            ApplicationLoader.applicationContext.getPackageManager().getPackageInfo("com.google.android.aicore", 0);
+            return true;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    private static boolean isUnsupported(Throwable e) {
+        Throwable t = e;
+        for (int i = 0; t != null && i < 6; i++, t = t.getCause()) {
+            if (t instanceof LinkageError) {
+                return true;
+            }
+            if (t instanceof com.google.mlkit.genai.common.GenAiException) {
+                final int code = ((com.google.mlkit.genai.common.GenAiException) t).getErrorCode();
+                return code == com.google.mlkit.genai.common.GenAiException.ErrorCode.NOT_AVAILABLE
+                        || code == com.google.mlkit.genai.common.GenAiException.ErrorCode.AICORE_INCOMPATIBLE
+                        || code == com.google.mlkit.genai.common.GenAiException.ErrorCode.NEEDS_SYSTEM_UPDATE;
+            }
+        }
+        return false;
+    }
+
+    private static String buildConversation(int account, ArrayList<MessageObject> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return "";
+        }
+        final MessagesController mc = MessagesController.getInstance(account);
+        final ArrayList<String> lines = new ArrayList<>();
+        int chars = 0;
+        for (int i = 0; i < messages.size() && lines.size() < MAX_MESSAGES && chars < MAX_CHARS; i++) {
+            final MessageObject mo = messages.get(i);
+            if (mo == null || mo.messageOwner == null || mo.getId() == 0 || mo.messageOwner instanceof TLRPC.TL_messageService) {
+                continue;
+            }
+            final String text = mo.messageOwner.message;
+            if (TextUtils.isEmpty(text) || TextUtils.isEmpty(text.trim())) {
+                continue;
+            }
+            final String line = senderName(mc, mo) + ": " + text.replace('\n', ' ').trim();
+            lines.add(line);
+            chars += line.length() + 1;
+        }
+        final StringBuilder sb = new StringBuilder(chars + 16);
+        for (int i = lines.size() - 1; i >= 0; i--) { // oldest first
+            sb.append(lines.get(i)).append('\n');
+        }
+        return sb.toString();
+    }
+
+    private static String senderName(MessagesController mc, MessageObject mo) {
+        try {
+            if (mo.isOutOwner()) {
+                return LocaleController.getString(R.string.IG_SummaryMe);
+            }
+            final long from = mo.getFromChatId();
+            if (DialogObject.isUserDialog(from)) {
+                final TLRPC.User user = mc.getUser(from);
+                if (user != null) {
+                    final String name = UserObject.getFirstName(user);
+                    if (!TextUtils.isEmpty(name)) {
+                        return name;
+                    }
+                }
+            } else {
+                final TLRPC.Chat chat = mc.getChat(-from);
+                if (chat != null && !TextUtils.isEmpty(chat.title)) {
+                    return chat.title;
+                }
+            }
+        } catch (Throwable ignore) {
+        }
+        return "?";
+    }
+
+    private static void showResult(BaseFragment fragment, String summary) {
+        // TODO(wt-glass): GlassSheet
+        final AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
+        builder.setTitle(LocaleController.getString(R.string.IG_Summary));
+        builder.setMessage(summary + "\n\n" + LocaleController.getString(R.string.IG_SummaryFooter));
+        builder.setNegativeButton(LocaleController.getString(R.string.Copy), (d, w) -> AndroidUtilities.addToClipboard(summary));
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static void info(BaseFragment fragment, String text) {
+        if (fragment == null || fragment.getParentActivity() == null) {
+            return;
+        }
+        // TODO(wt-glass): GlassAlert
+        final AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
+        builder.setTitle(LocaleController.getString(R.string.IG_Summary));
+        builder.setMessage(text);
+        builder.setPositiveButton(LocaleController.getString(R.string.OK), null);
+        fragment.showDialog(builder.create());
+    }
+
+    private static void toastLong(String text) {
+        try {
+            android.widget.Toast.makeText(ApplicationLoader.applicationContext, text, android.widget.Toast.LENGTH_LONG).show(); // TODO(wt-glass): NeoToast
+        } catch (Throwable ignore) {
+        }
+    }
+}

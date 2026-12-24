@@ -453,7 +453,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
         selectedContacts.clear();
         currentDeletingSpan = null;
 
-        if (type == TYPE_AUTO_DELETE_EXISTING_CHATS || type == TYPE_LOCKED_CHATS || type == TYPE_FILTER_EXCLUDED_CHATS || type == TYPE_FILTER_IGNORED_CHATS) {
+        if (type == TYPE_AUTO_DELETE_EXISTING_CHATS || type == TYPE_LOCKED_CHATS || type == TYPE_IGRAM_GUEST_CHATS || type == TYPE_FILTER_EXCLUDED_CHATS || type == TYPE_FILTER_IGNORED_CHATS) {
             animatedAvatarContainer = new AnimatedAvatarContainer(getContext());
             actionBar.addView(animatedAvatarContainer, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, 0, LocaleController.isRTL ? 0 : 64, 0,  LocaleController.isRTL ? 64 : 0, 0));
             actionBar.setAllowOverlayTitle(false);
@@ -467,7 +467,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
             } else {
                 actionBar.setTitle(getString(R.string.FilterNeverShow));
             }
-        } else if (type == TYPE_AUTO_DELETE_EXISTING_CHATS || type == TYPE_LOCKED_CHATS || type == TYPE_FILTER_EXCLUDED_CHATS || type == TYPE_FILTER_IGNORED_CHATS){
+        } else if (type == TYPE_AUTO_DELETE_EXISTING_CHATS || type == TYPE_LOCKED_CHATS || type == TYPE_IGRAM_GUEST_CHATS || type == TYPE_FILTER_EXCLUDED_CHATS || type == TYPE_FILTER_IGNORED_CHATS){
             updateHint();
         }
         actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() {
@@ -1082,6 +1082,16 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                 animatedAvatarContainer.getTitle().setText(LocaleController.formatPluralString("Chats", selectedCount, selectedCount));
                 animatedAvatarContainer.getSubtitleTextView().setText(getString(R.string.SP_LockedChats_Lock_Destination_Sure), true);
             }
+        } else if (type == TYPE_IGRAM_GUEST_CHATS) {
+            actionBar.setTitle("");
+            actionBar.setSubtitle("");
+
+            if (selectedCount == 0) {
+                animatedAvatarContainer.getTitle().setText(getString(R.string.SelectChats), true);
+            } else {
+                animatedAvatarContainer.getTitle().setText(LocaleController.formatPluralString("Chats", selectedCount, selectedCount));
+            }
+            animatedAvatarContainer.getSubtitleTextView().setText(getString(R.string.IG_GuestPickSubtitle), true);
         } else if (type == TYPE_FILTER_EXCLUDED_CHATS) {
             actionBar.setTitle("");
             actionBar.setSubtitle("");
@@ -1386,7 +1396,7 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
                     }
                     boolean blueText = false;
                     boolean enabled = true;
-                    if (type == TYPE_PRIVATE || type == TYPE_LOCKED_CHATS || type == TYPE_FILTER_EXCLUDED_CHATS || type == TYPE_FILTER_IGNORED_CHATS) {
+                    if (type == TYPE_PRIVATE || type == TYPE_LOCKED_CHATS || type == TYPE_IGRAM_GUEST_CHATS || type == TYPE_FILTER_EXCLUDED_CHATS || type == TYPE_FILTER_IGNORED_CHATS) {
 
                     } else if (type == TYPE_FILTER) {
                         if (!searching) {
@@ -1719,6 +1729,15 @@ public class UsersSelectActivity extends BaseFragment implements NotificationCen
 
     public UsersSelectActivity asLockedChats() {
         type = TYPE_LOCKED_CHATS;
+        allowSelf = true;
+        return this;
+    }
+
+    /** iGram Guest mode: the chats a guest may see. */
+    public final static int TYPE_IGRAM_GUEST_CHATS = 1700;
+
+    public UsersSelectActivity asIGramGuestChats() {
+        type = TYPE_IGRAM_GUEST_CHATS;
         allowSelf = true;
         return this;
     }

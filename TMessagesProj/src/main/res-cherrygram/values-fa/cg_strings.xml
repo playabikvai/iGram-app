@@ -54,4 +54,46 @@
     <string name="IG_TrashShowInChat">نمایش پیام‌های حذف‌شده در چت‌ها</string>
     <string name="IG_TrashShowInChat_Desc">پیام‌هایی که دیگران حذف می‌کنند در چت می‌مانند و با نماد سطل زباله مشخص می‌شوند</string>
     <!--iGram Ghost Mode-->
+    <!--iGram phase B features: edit history, shake ghost, guest mode, reminders, chat summary-->
+    <string name="IG_EditHistory">تاریخچهٔ ویرایش</string>
+    <string name="IG_EditHistoryNone">نسخهٔ قبلی این پیام روی این دستگاه ذخیره نشده است. نسخه‌ها برای پیام‌هایی ذخیره می‌شوند که هنگام بارگذاری در iGram ویرایش شوند.</string>
+    <string name="IG_EditHistoryOriginal">اصلی</string>
+    <string name="IG_EditHistoryVersion">نسخهٔ %1$d</string>
+    <string name="IG_EditHistoryCurrent">فعلی</string>
+    <string name="IG_EditHistoryEmptyText">(بدون متن)</string>
+    <string name="IG_EditHistoryKeep">نگه‌داشتن تاریخچهٔ ویرایش</string>
+    <string name="IG_EditHistoryKeep_Desc">نسخه‌های قبلی پیام‌های ویرایش‌شده روی این دستگاه ذخیره می‌شوند. برای دیدنشان روی «ویرایش‌شده» در پیام بزنید</string>
+    <string name="IG_GhostShake">تکان دادن برای حالت روح</string>
+    <string name="IG_GhostShake_Desc">با تکان دادن محکم گوشی، حالت روح روشن یا خاموش می‌شود</string>
+    <string name="IG_GhostBackTap">دو ضربه به پشت گوشی برای حالت روح</string>
+    <string name="IG_GhostBackTap_Desc">دو بار به پشت گوشی ضربه بزنید (آزمایشی؛ ممکن است با تکان‌های ناگهانی هم فعال شود)</string>
+    <string name="IG_GuestMode">حالت مهمان</string>
+    <string name="IG_GuestBlocked">در حالت مهمان در دسترس نیست</string>
+    <string name="IG_GuestNoChats">اول چت‌هایی را که مهمان می‌تواند ببیند انتخاب کنید.</string>
+    <string name="IG_GuestPickChats">انتخاب چت‌ها</string>
+    <string name="IG_GuestConfirmText">فقط %1$d چت انتخاب‌شده دیده می‌شوند. بایگانی، سطل زباله و تنظیمات پنهان می‌شوند. برای خروج از حالت مهمان به اثر انگشت، چهره یا قفل صفحه نیاز دارید.</string>
+    <string name="IG_GuestTurnOn">روشن کردن حالت مهمان</string>
+    <string name="IG_GuestOn">حالت مهمان روشن شد</string>
+    <string name="IG_GuestOff">حالت مهمان خاموش شد</string>
+    <string name="IG_GuestExit">خروج از حالت مهمان</string>
+    <string name="IG_GuestExitSubtitle">تأیید کنید که خودتان هستید</string>
+    <string name="IG_GuestNoLock">این گوشی قفل صفحه ندارد، پس حالت مهمان محافظت نمی‌شود. با این حال خارج می‌شوید؟</string>
+    <string name="IG_GuestPickSubtitle">قابل مشاهده در حالت مهمان</string>
+    <string name="IG_GuestChats">چت‌های مجاز</string>
+    <string name="IG_GuestInfo">گوشی را به کسی بدهید و فقط چت‌هایی را که انتخاب کرده‌اید نشانش دهید. خروج از منوی ⋮ در فهرست چت‌ها.</string>
+    <string name="IG_RemindMe">یادآوری کن</string>
+    <string name="IG_Reminder">یادآوری</string>
+    <string name="IG_Reminders">یادآوری پیام‌ها</string>
+    <string name="IG_ReminderMessage">پیام</string>
+    <string name="IG_ReminderPast">زمانی در آینده انتخاب کنید</string>
+    <string name="IG_ReminderSet">یادآوری برای %1$s تنظیم شد</string>
+    <string name="IG_ReminderInexact">ممکن است چند دقیقه دیرتر برسد: هشدارهای دقیق برای iGram در تنظیمات سیستم خاموش است.</string>
+    <string name="IG_Summary">خلاصهٔ چت</string>
+    <string name="IG_SummaryMenu">خلاصهٔ چت</string>
+    <string name="IG_SummaryMe">من</string>
+    <string name="IG_SummaryUnsupported">خلاصهٔ چت روی این گوشی پشتیبانی نمی‌شود. این قابلیت به Gemini Nano روی دستگاه (Android AICore) نیاز دارد که فقط بعضی گوشی‌ها دارند.</string>
+    <string name="IG_SummaryTooShort">متن کافی برای خلاصه کردن در این چت نیست.</string>
+    <string name="IG_SummaryDownloading">مدل روی دستگاه برای بار اول آماده می‌شود. ممکن است کمی طول بکشد…</string>
+    <string name="IG_SummaryFailed">الان نشد این چت را خلاصه کرد. بعداً دوباره امتحان کنید.</string>
+    <string name="IG_SummaryFooter">روی همین گوشی با Gemini Nano ساخته شد. خلاصه‌ها به انگلیسی‌اند؛ چیزی به جایی فرستاده نشد.</string>
 </resources>

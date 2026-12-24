@@ -7079,6 +7079,7 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onPause() {
         super.onPause();
         isResumed = false;
+        ply.igram.ghost.IGramShake.onPause(); // iGram: shake / back knock to toggle Ghost
         WidgetMedia.onAppPaused(true);
         PipCoordinator.getInstance().onActivityPause(this);
         NotificationCenter.getGlobalInstance().postNotificationName(NotificationCenter.stopAllHeavyOperations, 4096);
@@ -7411,6 +7412,8 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
     protected void onResume() {
         super.onResume();
         instance = this;
+        ply.igram.ghost.IGramShake.onResume(this); // iGram
+        ply.igram.reminder.IGramReminders.ensureArmed();
         if (AccountRestrictedView.restrictedUserId != 0) {
             showAccountRestrictedView(AccountRestrictedView.restrictedUserId);
         }

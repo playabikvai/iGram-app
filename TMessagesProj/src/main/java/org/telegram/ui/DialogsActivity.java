@@ -2793,6 +2793,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public boolean onFragmentCreate() {
         super.onFragmentCreate();
+        ply.igram.ghost.IGramGhost.addListener(igramGhostListener); // iGram: shake toggles Ghost from anywhere
 
         if (CherrygramMessagesConfig.INSTANCE.getEnableMsgFilters() && CherrygramMessagesConfig.INSTANCE.getMsgFiltersHideFromBlocked()) {
             getMessagesController().getBlockedPeers(false);
@@ -3049,6 +3050,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     @Override
     public void onFragmentDestroy() {
         AndroidUtilities.cancelRunOnUIThread(resortAfterTopicsLoaded);
+        ply.igram.ghost.IGramGhost.removeListener(igramGhostListener);
         endListViews();
         super.onFragmentDestroy();
         if (observersGroup != null) {
@@ -9115,6 +9117,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         showDialog(builder.create());
     }
 
+    private final Runnable igramGhostListener = this::igramUpdateGhostItem;
+
     private void igramToggleGhost() {
         final boolean on = ply.igram.ghost.IGramGhost.toggle(currentAccount);
         igramUpdateGhostItem();
@@ -11645,6 +11649,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     @NonNull
     public ArrayList<TLRPC.Dialog> getDialogsArray(int currentAccount, int dialogsType, int folderId, boolean frozen) {
+        final ArrayList<TLRPC.Dialog> list = igramGetDialogsArray(currentAccount, dialogsType, folderId, frozen);
+        // iGram Guest mode: every chats list shows only the chats the owner allowed
+        if (ply.igram.guest.IGramGuest.isActive(currentAccount)) {
+            return ply.igram.guest.IGramGuest.filter(currentAccount, list);
+        }
+        return list;
+    }
+
+    private ArrayList<TLRPC.Dialog> igramGetDialogsArray(int currentAccount, int dialogsType, int folderId, boolean frozen) {
         if (frozen && frozenDialogsList != null) {
             return frozenDialogsList;
         }
@@ -14082,6 +14095,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return;
         }
 
+        // iGram Guest mode: the guest gets only the way out
+        if (ply.igram.guest.IGramGuest.isActive(currentAccount)) {
+            io.add(R.drawable.msg_secret, getString(R.string.IG_GuestExit), () -> ply.igram.guest.IGramGuest.requestExit(this, null));
+            io.show();
+            io.setTranslationY(-dp(64));
+            return;
+        }
+
         // iGram: Ghost Mode quick toggle
         io.addChecked(ply.igram.ghost.IGramGhost.isEnabled(currentAccount), R.drawable.igram_ghost_24, getString(R.string.IG_GhostMode), this::igramConfirmGhost);
         final boolean isCurrentThemeDark;
@@ -14149,6 +14170,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             args.putLong("user_id", UserConfig.getInstance(currentAccount).getClientUserId());
             presentFragment(new ChatActivity(args));
         });
+        // iGram: Trash and Guest mode
+        io.add(R.drawable.msg_delete, getString(R.string.IG_TrashOpen), () -> presentFragment(new ply.igram.trash.IGramTrashActivity()));
+        io.add(R.drawable.msg_secret, getString(R.string.IG_GuestMode), () -> ply.igram.guest.IGramGuest.confirmEnter(this,
+                () -> presentFragment(new uz.unnarsx.cherrygram.preferences.PrivacyPreferencesEntry())));
         if (ApplicationLoader.applicationLoaderInstance != null) {
             ApplicationLoader.applicationLoaderInstance.addItemOptions(io);
         }

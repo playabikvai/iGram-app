@@ -721,4 +721,46 @@
     <string name="IG_TrashShowInChat">Show deleted messages in chats</string>
     <string name="IG_TrashShowInChat_Desc">Messages deleted by others stay in the chat, marked with a trash icon</string>
     <!--iGram Ghost Mode-->
+    <!--iGram phase B features: edit history, shake ghost, guest mode, reminders, chat summary-->
+    <string name="IG_EditHistory">Edit history</string>
+    <string name="IG_EditHistoryNone">No earlier version of this message was saved on this device. Versions are saved for messages edited while iGram has them loaded.</string>
+    <string name="IG_EditHistoryOriginal">Original</string>
+    <string name="IG_EditHistoryVersion">Version %1$d</string>
+    <string name="IG_EditHistoryCurrent">Current</string>
+    <string name="IG_EditHistoryEmptyText">(no text)</string>
+    <string name="IG_EditHistoryKeep">Keep edit history</string>
+    <string name="IG_EditHistoryKeep_Desc">Save earlier versions of edited messages on this device. Tap \"edited\" on a message to see them</string>
+    <string name="IG_GhostShake">Shake to toggle Ghost Mode</string>
+    <string name="IG_GhostShake_Desc">Shake the phone firmly to turn Ghost Mode on or off</string>
+    <string name="IG_GhostBackTap">Double knock to toggle Ghost Mode</string>
+    <string name="IG_GhostBackTap_Desc">Knock twice on the back of the phone (experimental, may react to bumps)</string>
+    <string name="IG_GuestMode">Guest mode</string>
+    <string name="IG_GuestBlocked">Not available in Guest mode</string>
+    <string name="IG_GuestNoChats">Choose the chats a guest may see first.</string>
+    <string name="IG_GuestPickChats">Choose chats</string>
+    <string name="IG_GuestConfirmText">Only the %1$d chosen chats will be visible. Archive, Trash and Settings will be hidden. To leave Guest mode you\'ll need your fingerprint, face or screen lock.</string>
+    <string name="IG_GuestTurnOn">Turn on Guest mode</string>
+    <string name="IG_GuestOn">Guest mode is on</string>
+    <string name="IG_GuestOff">Guest mode is off</string>
+    <string name="IG_GuestExit">Exit Guest mode</string>
+    <string name="IG_GuestExitSubtitle">Confirm it\'s you</string>
+    <string name="IG_GuestNoLock">This phone has no screen lock, so Guest mode can\'t be protected. Exit anyway?</string>
+    <string name="IG_GuestPickSubtitle">Visible in Guest mode</string>
+    <string name="IG_GuestChats">Allowed chats</string>
+    <string name="IG_GuestInfo">Hand your phone to someone and show them only the chats you choose. Exit from the ⋮ menu in the chats list.</string>
+    <string name="IG_RemindMe">Remind me</string>
+    <string name="IG_Reminder">Reminder</string>
+    <string name="IG_Reminders">Message reminders</string>
+    <string name="IG_ReminderMessage">Message</string>
+    <string name="IG_ReminderPast">Choose a time in the future</string>
+    <string name="IG_ReminderSet">Reminder set for %1$s</string>
+    <string name="IG_ReminderInexact">It may arrive a few minutes late: exact alarms are off for iGram in system settings.</string>
+    <string name="IG_Summary">Chat summary</string>
+    <string name="IG_SummaryMenu">Summarize chat</string>
+    <string name="IG_SummaryMe">Me</string>
+    <string name="IG_SummaryUnsupported">Chat summary is not supported on this phone. It needs Gemini Nano on the device (Android AICore), which only some phones have.</string>
+    <string name="IG_SummaryTooShort">There isn\'t enough text in this chat to summarize.</string>
+    <string name="IG_SummaryDownloading">Preparing the on-device model for the first time. This can take a while…</string>
+    <string name="IG_SummaryFailed">Couldn\'t summarize this chat right now. Try again later.</string>
+    <string name="IG_SummaryFooter">Made on this phone by Gemini Nano. Summaries are in English; nothing was sent anywhere.</string>
 </resources>

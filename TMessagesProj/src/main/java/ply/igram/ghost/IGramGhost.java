@@ -180,7 +180,32 @@ public final class IGramGhost {
     public static boolean toggle(int account) {
         final boolean value = !isEnabled(account);
         set(account, ENABLED, value);
+        notifyChanged();
         return value;
+    }
+
+    /** UI-thread listeners told when Ghost Mode is switched (header ghost glyph). */
+    private static final java.util.ArrayList<Runnable> listeners = new java.util.ArrayList<>();
+
+    public static void addListener(Runnable r) {
+        if (r != null && !listeners.contains(r)) {
+            listeners.add(r);
+        }
+    }
+
+    public static void removeListener(Runnable r) {
+        listeners.remove(r);
+    }
+
+    public static void notifyChanged() {
+        AndroidUtilities.runOnUIThread(() -> {
+            for (int i = 0; i < listeners.size(); i++) {
+                try {
+                    listeners.get(i).run();
+                } catch (Throwable ignore) {
+                }
+            }
+        });
     }
 
     /** Ghost mode wants this account shown offline (used by MessagesController's status timer). */

@@ -99,7 +99,9 @@
         androidx.camera.camera2,
         androidx.camera.core,
         androidx.camera.featurecombinationquery,
-        com.google.mlkit.vision.segmentation.subject"
+        com.google.mlkit.vision.segmentation.subject,
+        com.google.mlkit.genai.summarization,
+        com.google.mlkit.genai.common"
     />
 
     <queries>
@@ -889,6 +891,14 @@
         <receiver android:name=".voip.VoIPMediaButtonReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.MEDIA_BUTTON" />
+            </intent-filter>
+        </receiver>
+
+        <!-- iGram: message reminders (alarm + re-arm after reboot / update) -->
+        <receiver android:name="ply.igram.reminder.IGramReminderReceiver" android:enabled="true" android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 

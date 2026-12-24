@@ -70,7 +70,7 @@ public final class IGramTrash {
     public static final int MEDIA_FILE = 8;
     public static final int MEDIA_OTHER = 9;
 
-    private static final DispatchQueue queue = new DispatchQueue("iGramTrash");
+    static final DispatchQueue queue = new DispatchQueue("iGramTrash"); // also used by IGramEditHistory
     private static final SQLiteDatabase[] dbs = new SQLiteDatabase[UserConfig.MAX_ACCOUNT_COUNT];
     private static final boolean[] cleaned = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
     private static final LinkedHashSet<String> mine = new LinkedHashSet<>();
@@ -325,7 +325,7 @@ public final class IGramTrash {
 
     // ---- storage ----------------------------------------------------------------------------------
 
-    private static synchronized SQLiteDatabase db(int account) {
+    static synchronized SQLiteDatabase db(int account) { // package-private: IGramEditHistory keeps its table in this file
         if (account < 0 || account >= dbs.length) {
             return null;
         }

@@ -879,6 +879,9 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         telegramSettingsHelper.injectChannelAdvice(items);
         telegramSettingsHelper.injectAccounts(adapter, items, accountNumbers, getUserConfig().getCurrentUser());
         telegramSettingsHelper.injectCherryItems(items, getUserConfig().getCurrentUser());
+        // iGram: direct Trash row
+        items.add(SettingCell.Factory.of(1720, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.msg_delete, getString(R.string.IG_TrashOpen)));
+        items.add(UItem.asShadow(null));
 
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
         items.add(SettingCell.Factory.of(3, IconBackgroundColors.GREEN.top, IconBackgroundColors.GREEN.bottom, R.drawable.settings_privacy, getString(R.string.SettingsPrivacySecurity), getString(R.string.SettingsPrivacySecurityInfo)));
@@ -953,6 +956,11 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
     }
 
     private void onClick(UItem item, View view, int position, float x, float y) {
+        // iGram Guest mode: nothing in Settings can be opened or changed, no account switch
+        if (ply.igram.guest.IGramGuest.isActive(currentAccount)) {
+            ply.igram.guest.IGramGuest.toastBlocked(getContext());
+            return;
+        }
         if (item.object instanceof TLRPC.TL_attachMenuBot) {
             TLRPC.TL_attachMenuBot attachMenuBot = (TLRPC.TL_attachMenuBot) item.object;
             if (attachMenuBot.inactive || attachMenuBot.side_menu_disclaimer_needed) {
@@ -991,6 +999,10 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
             if (item.object != null) {
                 search.addRecent(item.object);
             }
+            return;
+        }
+        if (item.id == 1720) {
+            presentSettingFragment(new ply.igram.trash.IGramTrashActivity());
             return;
         }
         telegramSettingsHelper.handleOnClick(item);

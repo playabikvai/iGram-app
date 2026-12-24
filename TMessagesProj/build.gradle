@@ -106,6 +106,8 @@ dependencies {
     implementation 'com.googlecode.mp4parser:isoparser:1.0.6'
     implementation 'com.stripe:stripe-android:2.0.2'
     implementation 'com.google.mlkit:language-id:17.0.6'
+    // iGram chat summary: on-device Gemini Nano through AICore (API 26+, supported phones only; checked at runtime)
+    implementation 'com.google.mlkit:genai-summarization:1.0.0-beta1'
     implementation 'com.android.billingclient:billing:8.3.0'
     implementation 'com.google.code.gson:gson:2.15.0'
 

@@ -3270,7 +3270,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     }
 
     private boolean checkDateMotionEvent(MotionEvent event) {
-        if (!currentMessageObject.isImportedForward()) {
+        // iGram: the "edited" label opens the message's edit history
+        if (currentMessageObject == null || !(currentMessageObject.isImportedForward() || ply.igram.trash.IGramEditHistory.canShow(currentMessageObject))) {
             return false;
         }
         int x = (int) getEventX(event);

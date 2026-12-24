@@ -1330,6 +1330,8 @@ public class ChatActivity extends BaseFragment implements
     public final static int OPTION_SEND_MONEY = 117;
     public final static int OPTION_STOP_LIVE_LOCATION = 118;
     public final static int OPTION_GIFT_ONCHAIN_OFFER_DECLINE = 119;
+    public final static int OPTION_IGRAM_REMIND = 3100; // iGram message reminder
+    private final static int igram_summary = 3101; // iGram chat summary (header ⋮)
 
     private final static int[] allowedNotificationsDuringChatListAnimations = new int[]{
             NotificationCenter.cgUnreadCounterChanged,
@@ -2848,6 +2850,14 @@ public class ChatActivity extends BaseFragment implements
         final long chatId = arguments.getLong("chat_id", 0);
         final long userId = arguments.getLong("user_id", 0);
         final int encId = arguments.getInt("enc_id", 0);
+        // iGram Guest mode: only the allowed chats can be opened
+        if (ply.igram.guest.IGramGuest.isActive(currentAccount)) {
+            final long igramDialogId = chatId != 0 ? -chatId : userId != 0 ? userId : encId != 0 ? DialogObject.makeEncryptedDialogId(encId) : 0;
+            if (igramDialogId == 0 || ply.igram.guest.IGramGuest.blocks(currentAccount, igramDialogId)) {
+                ply.igram.guest.IGramGuest.toastBlocked(getParentActivity());
+                return false;
+            }
+        }
         dialogFolderId = arguments.getInt("dialog_folder_id", 0);
         dialogFilterId = arguments.getInt("dialog_filter_id", 0);
         chatMode = arguments.getInt("chatMode", 0);
@@ -4353,6 +4363,8 @@ public class ChatActivity extends BaseFragment implements
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/help", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
                 } else if (id == bot_settings) {
                     getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of("/settings", dialog_id, null, null, null, false, null, null, null, true, 0, 0, null, false));
+                } else if (id == igram_summary) {
+                    ply.igram.summary.IGramSummary.show(ChatActivity.this, messages);
                 } else if (id == search) {
                     CherrygramChatsConfig.INSTANCE.setMessagesSearchFilter(CherrygramChatsConfig.FILTER_NONE);
                     openSearchWithText(/*isSupportedTags() ? "" : */null);
@@ -4823,6 +4835,9 @@ public class ChatActivity extends BaseFragment implements
             }
             translateItem = headerItem.lazilyAddSubItem(translate, R.drawable.msg_translate, LocaleController.getString(R.string.TranslateMessage));
             updateTranslateItemVisibility();
+            if (chatMode == 0 && !DialogObject.isEncryptedDialog(dialog_id)) {
+                headerItem.lazilyAddSubItem(igram_summary, R.drawable.msg_list, LocaleController.getString(R.string.IG_SummaryMenu)); // iGram
+            }
             if (currentChat != null && !currentChat.creator && !ChatObject.hasAdminRights(currentChat)) {
                 headerItem.lazilyAddSubItem(report, R.drawable.msg_report, LocaleController.getString(R.string.ReportChat));
             }
@@ -35898,6 +35913,10 @@ public class ChatActivity extends BaseFragment implements
                 currentChat
         );
         switch (option) {
+            case OPTION_IGRAM_REMIND: {
+                ply.igram.reminder.IGramReminders.pick(this, selectedObject, getTopicId());
+                break;
+            }
             case OPTION_RETRY: {
                 final MessageObject object = selectedObject;
                 final MessageObject.GroupedMessages group = selectedObjectGroup;
@@ -42151,6 +42170,11 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didPressTime(ChatMessageCell cell) {
+            final MessageObject igramMessage = cell != null ? cell.getMessageObject() : null;
+            if (igramMessage != null && !igramMessage.isImportedForward() && ply.igram.trash.IGramEditHistory.canShow(igramMessage)) {
+                ply.igram.trash.IGramEditHistory.show(ChatActivity.this, igramMessage); // iGram edit history
+                return;
+            }
             createUndoView();
             if (undoView == null) {
                 return;
@@ -48910,6 +48934,11 @@ public class ChatActivity extends BaseFragment implements
 
                 if (!noforwardsOrPaidMedia) CGMessageMenuInjector.INSTANCE.injectForwardWoAuthorship(selectedObject, chatMode, items, options, icons);
                 if (CG_AllowViewHistory) CGMessageMenuInjector.INSTANCE.injectViewHistory(items, options, icons);
+                if (chatMode == 0 && ply.igram.reminder.IGramReminders.canRemind(selectedObject)) { // iGram
+                    items.add(LocaleController.getString(R.string.IG_RemindMe));
+                    options.add(OPTION_IGRAM_REMIND);
+                    icons.add(R.drawable.msg_calendar2);
+                }
                 if (!noforwardsOrPaidMedia) CGMessageMenuInjector.INSTANCE.injectSaveMessage(message, chatMode, currentUser, items, options, icons);
                 CGMessageMenuInjector.INSTANCE.injectViewStatistics(this, message, items, options, icons);
 

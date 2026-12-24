@@ -76,6 +76,11 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
     private final int trashGroupsRow = 1713;
     private final int trashDaysRow = 1714;
     private final int trashShowInChatRow = 1715;
+    private final int ghostShakeRow = 1707;
+    private final int ghostBackTapRow = 1708;
+    private final int editHistoryRow = 1716;
+    private final int guestChatsRow = 1720;
+    private final int guestStartRow = 1721;
 
     private boolean expandedBiometricSection = false;
 
@@ -116,6 +121,10 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
                     .setChecked(ply.igram.ghost.IGramGhost.get(acc, ply.igram.ghost.IGramGhost.READ_ON_REPLY)));
         }
         items.add(UItem.asButton(ghostOnlineDelayRow, R.drawable.msg_recent, getString(R.string.IG_GhostOnlineDelay), igramDelayText(ply.igram.ghost.IGramGhost.getOnlineDelay(acc))));
+        items.add(SettingsHelper.asSwitchCG(ghostShakeRow, getString(R.string.IG_GhostShake), getString(R.string.IG_GhostShake_Desc))
+                .setChecked(ply.igram.ghost.IGramShake.isShakeEnabled()));
+        items.add(SettingsHelper.asSwitchCG(ghostBackTapRow, getString(R.string.IG_GhostBackTap), getString(R.string.IG_GhostBackTap_Desc))
+                .setChecked(ply.igram.ghost.IGramShake.isBackTapEnabled()));
         items.add(UItem.asShadow(getString(R.string.IG_GhostInfo)));
 
         // iGram Trash (deleted messages, per account)
@@ -132,7 +141,15 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
                     .setChecked(ply.igram.trash.IGramTrash.get(acc, ply.igram.trash.IGramTrash.SHOW_IN_CHAT)));
             items.add(UItem.asButton(trashDaysRow, R.drawable.msg_autodelete, getString(R.string.IG_TrashDays), igramDaysText(ply.igram.trash.IGramTrash.getDays(acc))));
         }
+        items.add(SettingsHelper.asSwitchCG(editHistoryRow, getString(R.string.IG_EditHistoryKeep), getString(R.string.IG_EditHistoryKeep_Desc))
+                .setChecked(ply.igram.trash.IGramEditHistory.isEnabled()));
         items.add(UItem.asShadow(getString(R.string.IG_TrashInfo)));
+
+        // iGram Guest mode (per account)
+        items.add(UItem.asHeader(getString(R.string.IG_GuestMode)));
+        items.add(UItem.asButton(guestChatsRow, R.drawable.msg_discussion, getString(R.string.IG_GuestChats), String.valueOf(ply.igram.guest.IGramGuest.getAllowedCount(acc))));
+        items.add(UItem.asButton(guestStartRow, R.drawable.msg_secret, getString(R.string.IG_GuestTurnOn)));
+        items.add(UItem.asShadow(getString(R.string.IG_GuestInfo)));
 
         items.add(UItem.asHeader(getString(R.string.FilterChats)));
         if ((CherrygramCoreConfig.isStandalonePremiumBuild() || CherrygramCoreConfig.isDevBuild()) && (getUserConfig().clientUserId == 6578415824L || getUserConfig().clientUserId == Constants.Cherrygram_Owner)) {
@@ -231,6 +248,36 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
 
     @Override
     protected void onClick(UItem item, View view, int position, float x, float y) {
+        if (ply.igram.guest.IGramGuest.isActive(currentAccount)) { // iGram Guest mode: no settings changes
+            ply.igram.guest.IGramGuest.toastBlocked(getParentActivity());
+            return;
+        }
+        if (item.id == ghostShakeRow) {
+            final boolean value = !ply.igram.ghost.IGramShake.isShakeEnabled();
+            ply.igram.ghost.IGramShake.setShakeEnabled(getParentActivity(), value);
+            SettingsHelper.updateCheckState(view, value);
+            return;
+        }
+        if (item.id == ghostBackTapRow) {
+            final boolean value = !ply.igram.ghost.IGramShake.isBackTapEnabled();
+            ply.igram.ghost.IGramShake.setBackTapEnabled(getParentActivity(), value);
+            SettingsHelper.updateCheckState(view, value);
+            return;
+        }
+        if (item.id == editHistoryRow) {
+            final boolean value = !ply.igram.trash.IGramEditHistory.isEnabled();
+            ply.igram.trash.IGramEditHistory.setEnabled(value);
+            SettingsHelper.updateCheckState(view, value);
+            return;
+        }
+        if (item.id == guestChatsRow) {
+            igramPickGuestChats(view);
+            return;
+        }
+        if (item.id == guestStartRow) {
+            ply.igram.guest.IGramGuest.confirmEnter(this, () -> igramPickGuestChats(null));
+            return;
+        }
         if (item.id == ghostOnlineDelayRow) {
             final int[] options = ply.igram.ghost.IGramGhost.ONLINE_DELAY_OPTIONS;
             final CharSequence[] labels = new CharSequence[options.length];
@@ -420,6 +467,28 @@ public class PrivacyPreferencesEntry extends BaseCGPreferencesEntry {
 
             presentFragment(activity);
         }, 300);
+    }
+
+    /** iGram Guest mode: pick the chats a guest may see. */
+    private void igramPickGuestChats(View view) {
+        final UsersSelectActivity activity = new UsersSelectActivity(true, ply.igram.guest.IGramGuest.getAllowed(currentAccount), 0).asIGramGuestChats();
+        activity.setDelegate((ids, flags) -> {
+            final ArrayList<Long> allowed = new ArrayList<>();
+            if (ids != null) {
+                for (Long id : ids) {
+                    if (id != null && (DialogObject.isUserDialog(id) || DialogObject.isChatDialog(id))) {
+                        allowed.add(id);
+                    }
+                }
+            }
+            ply.igram.guest.IGramGuest.setAllowed(currentAccount, allowed);
+            if (view != null) {
+                SettingsHelper.updateButtonValue(view, String.valueOf(allowed.size()));
+            } else {
+                updateRows(true);
+            }
+        });
+        presentFragment(activity);
     }
 
     private UsersSelectActivity getUsersSelectActivity() {
