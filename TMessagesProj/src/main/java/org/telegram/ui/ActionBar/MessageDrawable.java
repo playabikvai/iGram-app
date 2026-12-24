@@ -182,6 +182,11 @@ public class MessageDrawable extends Drawable {
         return matrix;
     }
 
+    /** iGram: the incoming bubble tinted from the chat's wallpaper (Telegram iOS), not in theme previews. */
+    private int igInBubble(int color, boolean selected) {
+        return currentType == TYPE_PREVIEW || overrideColor != null ? color : ply.igram.design.IGramBubbleTint.tint(color, selected);
+    }
+
     protected int getColor(int key) {
         if (currentType == TYPE_PREVIEW) {
             return Theme.getColor(key);
@@ -235,7 +240,7 @@ public class MessageDrawable extends Drawable {
             gradientColor3 = getCurrentColor(Theme.key_chat_outBubbleGradient3);
             animatedGradient = getCurrentColor(Theme.key_chat_outBubbleGradientAnimated) != 0;
         } else {
-            color = getColor(isSelected ? Theme.key_chat_inBubbleSelected : Theme.key_chat_inBubble);
+            color = igInBubble(getColor(isSelected ? Theme.key_chat_inBubbleSelected : Theme.key_chat_inBubble), isSelected);
             gradientColor1 = 0;
             gradientColor2 = 0;
             gradientColor3 = 0;
@@ -391,8 +396,14 @@ public class MessageDrawable extends Drawable {
             color = getCompactOutColor();
         } else if (isSelected) {
             color = getColor(isOut ? Theme.key_chat_outBubbleSelected : Theme.key_chat_inBubbleSelected);
+            if (!isOut) {
+                color = igInBubble(color, true);
+            }
         } else {
             color = getColor(isOut ? Theme.key_chat_outBubble : Theme.key_chat_inBubble);
+            if (!isOut) {
+                color = igInBubble(color, false);
+            }
         }
 
         boolean drawWithShadow = shadow && gradientShader == null && !isSelected && !isCrossfadeBackground && !isCompact();

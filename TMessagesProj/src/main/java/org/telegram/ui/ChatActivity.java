@@ -4976,6 +4976,7 @@ public class ChatActivity extends BaseFragment implements
         }
         removingFromParent = false;
         fragmentView = contentView = new ChatActivityFragmentView(context, parentLayout);
+        contentView.igramBubbleTintSource = true; // iGram: incoming bubbles tinted from this chat's wallpaper
 
         viewPositionWatcher = new ViewPositionWatcher(contentView);
 
@@ -32113,6 +32114,9 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        if (contentView != null) {
+            ply.igram.design.IGramBubbleTint.setWallpaper(contentView.getBackgroundImage());
+        }
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {

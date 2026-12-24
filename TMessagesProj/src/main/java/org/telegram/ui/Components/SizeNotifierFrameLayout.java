@@ -447,9 +447,15 @@ public class SizeNotifierFrameLayout extends FrameLayout implements Theme.Colora
     }
 
 
+    /** iGram: this layout is a chat's: its wallpaper tints the incoming bubbles (IGramBubbleTint). */
+    public boolean igramBubbleTintSource;
+
     public void setBackgroundImage(Drawable bitmap, boolean motion) {
         if (backgroundDrawable == bitmap) {
             return;
+        }
+        if (igramBubbleTintSource) {
+            ply.igram.design.IGramBubbleTint.setWallpaper(bitmap);
         }
         if (backgroundView == null) {
             addView(backgroundView = new BackgroundView(getContext()), 0, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
