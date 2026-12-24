@@ -51,29 +51,25 @@ public class LauncherIconController {
     }
 
     public enum LauncherIcon {
-        CHERRY("CG_Icon_Cherry", R.drawable.icon_background_default, R.drawable.icon_foreground_cherry, R.string.Default, R.style.Theme_CG_Splash_Cherry_Light, R.style.Theme_CG_Splash_Cherry_Night),
-        CHERRY_NY("CG_Icon_Cherry_NY", R.drawable.icon_background_default_ny, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Cherry_Snowfall, R.style.Theme_CG_Splash_Cherry_NY_Light, R.style.Theme_CG_Splash_Cherry_NY_Night),
-        DARK_CHERRY("CG_Icon_Dark", R.drawable.icon_background_dark, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Dark, R.style.Theme_CG_Splash_Dark_Light, R.style.Theme_CG_Splash_Dark_Night),
-        DARK_CHERRY_BRA("CG_Icon_Dark_Bra", R.drawable.icon_background_dark, R.drawable.icon_foreground_cherry_bra, R.string.AP_ChangeIcon_Bra, R.style.Theme_CG_Splash_Dark_Bra_Light, R.style.Theme_CG_Splash_Dark_Bra_Night),
-        DARK_NY("CG_Icon_Dark_NY", R.drawable.icon_background_dark_ny, R.drawable.icon_foreground_cherry_bra, R.string.AP_ChangeIcon_Cherry_Snowfall, R.style.Theme_CG_Splash_Dark_NY_Light, R.style.Theme_CG_Splash_Dark_NY_Night),
-        WHITE_CHERRY("CG_Icon_White_Cherry", R.drawable.icon_background_white, R.drawable.icon_foreground_cherry_white, R.string.AP_ChangeIcon_White, 0, R.style.Theme_CG_Splash_White_Night),
-        WHITE_CHERRY_BRA("CG_Icon_White_Cherry_Bra", R.drawable.icon_background_white, R.drawable.icon_foreground_cherry_white_bra, R.string.AP_ChangeIcon_Bra, 0, R.style.Theme_CG_Splash_White_Bra_Night),
-        LAGUNA_CHERRY("CG_Icon_Laguna", R.drawable.icon_background_laguna, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Laguna, R.style.Theme_CG_Splash_Laguna_Light, R.style.Theme_CG_Splash_Laguna_Night),
-        AQUA_CHERRY("CG_Icon_Aqua", R.drawable.icon_background_aqua, R.drawable.icon_foreground_cherry, R.string.AppIconAqua, R.style.Theme_CG_Splash_Aqua_Light, R.style.Theme_CG_Splash_Aqua_Night),
-        GREEN_CHERRY("CG_Icon_Green", R.drawable.icon_background_green, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Green, R.style.Theme_CG_Splash_Green_Light, R.style.Theme_CG_Splash_Green_Night),
-        LAVANDA_CHERRY("CG_Icon_Lavanda", R.drawable.icon_background_lavanda, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Lavanda, R.style.Theme_CG_Splash_Lavanda_Light, R.style.Theme_CG_Splash_Lavanda_Night),
-        VIOLET_SUNSET_CHERRY("CG_Icon_Violet_Sunset", R.drawable.icon_background_violet_sunset, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Violet_Sunset, R.style.Theme_CG_Splash_Violet_Sunset_Light, R.style.Theme_CG_Splash_Violet_Sunset_Night),
-        VIOLET_SUNSET_CHERRY_BRA("CG_Icon_Violet_Sunset_Bra", R.drawable.icon_background_violet_sunset, R.drawable.icon_foreground_cherry_bra, R.string.AP_ChangeIcon_Bra, R.style.Theme_CG_Splash_Violet_Sunset_Bra_Light, R.style.Theme_CG_Splash_Violet_Sunset_Bra_Night),
-        SUNSET_CHERRY("CG_Icon_Sunset", R.drawable.icon_background_sunset, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Sunset, R.style.Theme_CG_Splash_Sunset_Light, R.style.Theme_CG_Splash_Sunset_Night),
-        SUNRISE_CHERRY("CG_Icon_Sunrise", R.drawable.icon_background_sunrise, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Sunrise, R.style.Theme_CG_Splash_Sunrise_Light, R.style.Theme_CG_Splash_Sunrise_Night),
-        PALMS_CHERRY("CG_Icon_Palms", R.drawable.icon_background_palms, R.drawable.icon_foreground_cherry, R.string.AP_ChangeIcon_Palms, R.style.Theme_CG_Splash_Palms_Light, R.style.Theme_CG_Splash_Palms_Night),
-        PALMS_CHERRY_BRA("CG_Icon_Palms_Bra", R.drawable.icon_background_palms, R.drawable.icon_foreground_cherry_bra, R.string.AP_ChangeIcon_Bra, R.style.Theme_CG_Splash_Palms_Bra_Light, R.style.Theme_CG_Splash_Palms_Bra_Night),
-        TURBO_CHERRY("CG_Icon_Turbo", R.drawable.icon_5_background_sa, R.drawable.icon_foreground_cherry, R.string.AppIconTurbo, 0, 0),
-        NOX_CHERRY("CG_Icon_Night", R.mipmap.icon_2_background_sa, R.drawable.icon_foreground_cherry, R.string.AppIconNox, R.style.Theme_CG_Splash_Nox_Cherry_Light, R.style.Theme_CG_Splash_Nox_Cherry_Night),
-
-        PREMIUM("PremiumIcon", R.drawable.icon_3_background_sa, R.mipmap.icon_3_foreground, R.string.AppIconPremium, R.style.Theme_CG_Splash_Premium_Light, R.style.Theme_CG_Splash_Premium_Night, true),
-        TURBO("TurboIcon", R.drawable.icon_5_background_sa, R.mipmap.icon_5_foreground, R.string.AppIconTurbo, R.style.Theme_CG_Splash_Turbo_Light, R.style.Theme_CG_Splash_Turbo_Night, true),
-        NOX("NoxIcon", R.mipmap.icon_2_background_sa, R.drawable.icon_foreground, R.string.AppIconNox, R.style.Theme_CG_Splash_Nox_Light, R.style.Theme_CG_Splash_Nox_Night, true);
+        /* iGram launcher icons: default = user's final icon, the rest are the user's alternate icons (full-bleed backgrounds). */
+        CHERRY("CG_Icon_Cherry", R.drawable.ig_icon_bg_default, R.drawable.ig_icon_fg_default, R.string.IG_AppIcon_Default, 0, 0),
+        LAVENDER("CG_Icon_Lavanda", R.drawable.ig_icon_bg_lavender, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Lavender, 0, 0),
+        SUNRISE("CG_Icon_Sunrise", R.drawable.ig_icon_bg_sunrise, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Sunrise, 0, 0),
+        SUNSET("CG_Icon_Sunset", R.drawable.ig_icon_bg_sunset, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Sunset, 0, 0),
+        VIOLET("CG_Icon_Violet_Sunset", R.drawable.ig_icon_bg_violet, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Violet, 0, 0),
+        LAGOON("CG_Icon_Laguna", R.drawable.ig_icon_bg_lagoon, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Lagoon, 0, 0),
+        NIGHT("CG_Icon_Night", R.drawable.ig_icon_bg_night, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Night, 0, 0),
+        YALDA("IG_Icon_Yalda", R.drawable.ig_icon_bg_yalda, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Yalda, 0, 0),
+        WINTER("CG_Icon_Cherry_NY", R.drawable.ig_icon_bg_winter, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Winter, 0, 0),
+        PEARL("CG_Icon_White_Cherry", R.drawable.ig_icon_bg_pearl, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Pearl, 0, 0),
+        ROSE_GOLD("IG_Icon_RoseGold", R.drawable.ig_icon_bg_rosegold, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_RoseGold, 0, 0),
+        PERSIAN_RUG("IG_Icon_Rug", R.drawable.ig_icon_bg_rug, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Rug, 0, 0),
+        GREEN("CG_Icon_Green", R.drawable.ig_icon_bg_green, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Green, 0, 0),
+        NOWRUZ("IG_Icon_Nowruz", R.drawable.ig_icon_bg_nowruz, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Nowruz, 0, 0),
+        DARK("CG_Icon_Dark", R.drawable.ig_icon_bg_dark, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Dark, 0, 0),
+        MINECRAFT("IG_Icon_Minecraft", R.drawable.ig_icon_bg_minecraft, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Minecraft, 0, 0),
+        CHRISTMAS("IG_Icon_Christmas", R.drawable.ig_icon_bg_christmas, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_Christmas, 0, 0),
+        HARRY_POTTER("IG_Icon_HarryPotter", R.drawable.ig_icon_bg_harrypotter, R.drawable.ig_icon_fg_none, R.string.IG_AppIcon_HarryPotter, 0, 0);
 
         public final String key;
         public final int background;
@@ -114,6 +110,7 @@ public class LauncherIconController {
     private static int appliedSplashTheme;
 
     public static void applySeasonalIconIfNeeded() {
+        if (true) return; // iGram: no automatic seasonal icon switching, the user picks the icon
         try {
             Calendar now = Calendar.getInstance();
             int month = now.get(Calendar.MONTH);
@@ -127,14 +124,14 @@ public class LauncherIconController {
 
             LauncherIcon current = getCurrentIcon();
             if (winter) {
-                if (current != LauncherIcon.CHERRY_NY && current != LauncherIcon.DARK_NY) {
+                if (current != LauncherIcon.WINTER) {
                     config.setAppIconBeforeSeason(current.name());
-                    setIcon(LauncherIcon.CHERRY_NY);
+                    setIcon(LauncherIcon.WINTER);
                 }
             } else {
                 String before = config.getAppIconBeforeSeason();
                 config.setAppIconBeforeSeason("");
-                if (current == LauncherIcon.CHERRY_NY && before != null && !before.isEmpty()) {
+                if (current == LauncherIcon.WINTER && before != null && !before.isEmpty()) {
                     LauncherIcon restore = LauncherIcon.CHERRY;
                     for (LauncherIcon icon : LauncherIcon.values()) {
                         if (icon.name().equals(before)) {

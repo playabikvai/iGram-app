@@ -41,11 +41,13 @@ object CherrygramAppearanceConfig {
 
     const val ICON_REPLACE_NONE = 0
     const val ICON_REPLACE_SOLAR = 1
+    const val ICON_REPLACE_IOS = 2 // iGram: iOS icons from the Telegram iOS UI Kit
 
     var iconReplacement by sharedPreferences.int("AP_Icon_Replacements1", ICON_REPLACE_NONE)
     fun getCurrentIconPack(): BaseIconReplace {
         return when (iconReplacement) {
             ICON_REPLACE_SOLAR -> SolarIconReplace()
+            ICON_REPLACE_IOS -> uz.unnarsx.cherrygram.core.icons.icon_replaces.IOSIconReplace()
             else -> NoIconReplace()
         }
     }
@@ -123,6 +125,13 @@ object CherrygramAppearanceConfig {
             sharedPreferences.edit()
                 .putBoolean("igram_ios_icons_v1", true)
                 .putInt("AP_Icon_Replacements1", ICON_REPLACE_NONE)
+                .apply()
+        }
+        // iGram: the iOS icon set becomes the default once (user can switch back in Appearance)
+        if (!sharedPreferences.getBoolean("igram_ios_icons_v2", false)) {
+            sharedPreferences.edit()
+                .putBoolean("igram_ios_icons_v2", true)
+                .putInt("AP_Icon_Replacements1", ICON_REPLACE_IOS)
                 .apply()
         }
     }

@@ -179,11 +179,7 @@ object CGResourcesHelper {
     }
 
     fun isAnyOfBraIconsEnabled(): Boolean {
-        return (LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.DARK_CHERRY_BRA)
-                || LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.WHITE_CHERRY_BRA)
-                || LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.VIOLET_SUNSET_CHERRY_BRA)
-                || LauncherIconController.isEnabled(LauncherIconController.LauncherIcon.PALMS_CHERRY_BRA)
-        )
+        return false // iGram: Cherrygram "bra" icon variants were removed
     }
 
     fun createDateAndTime(date: Long): String {

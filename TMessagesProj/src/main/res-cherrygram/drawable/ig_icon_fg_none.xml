@@ -1,0 +1,3 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iGram: alternate launcher icons are full-bleed backgrounds; nothing on the foreground layer. -->
+<color xmlns:android="http://schemas.android.com/apk/res/android" android:color="@android:color/transparent"/>

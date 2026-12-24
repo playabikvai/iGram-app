@@ -245,7 +245,7 @@ public class AboutPreferencesEntry extends BaseCGPreferencesEntry {
         creditsView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText));
         creditsView.setGravity(Gravity.CENTER_HORIZONTAL);
         creditsView.setLineSpacing(dp(2), 1f);
-        creditsView.setText(getString(R.string.CGP_About_Credits));
+        creditsView.setText(getString(R.string.CGP_About_Credits) + "\n" + getString(R.string.IG_About_UIKitCredit)); // iGram: Figma kit credit (CC BY 4.0)
         footerView.addView(creditsView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 32, 14, 32, 0));
 
         LinearLayout footerLinks = new LinearLayout(context);
