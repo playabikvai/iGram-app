@@ -5,7 +5,7 @@
 // The glass pass (glass.frag's main) for one shape: dist its signed distance at p, n its outward direction for the
 // rim, slope the gradient the refraction follows.
 float4 glassAt(float2 p, float dist, float2 n, float2 slope) {
-  float k = pass.x;
+  float k = gpass.x;
   float a = clamp(0.5 - dist, 0.0, 1.0);
   if (a <= 0.0) {
     return float4(0.0);
@@ -14,23 +14,23 @@ float4 glassAt(float2 p, float dist, float2 n, float2 slope) {
   float3 rimMatrix;
   bool dark = appearance(face, rimMatrix);
   float depth = max(-dist, 0.0);
-  float2 q = p - slope * optics.x * k * optics.z * sag(depth, max(optics.y * k, 1e-3));
+  float2 q = p - slope * goptics.x * k * goptics.z * sag(depth, max(goptics.y * k, 1e-3));
   float3 frosted = filtered(inFrost(q));
-  float3 c = glassFace(frosted, face, optics.w);
+  float3 c = glassFace(frosted, face, goptics.w);
   c = dark ? tint(c, tintDarkBright, tintDarkDark) : tint(c, tintLightBright, tintLightDark);
-  if (more.y > 0.0) {
-    c = mix(c, bleed(c, dark), more.y);
+  if (gmore.y > 0.0) {
+    c = mix(c, bleed(c, dark), gmore.y);
   }
   float dp = depth / k / max(length(slope), 0.25);
   if (dp < kRimHeight + 0.5 / k) {
     c = rimLight(c, dp, n, k, kRimCurvature, rimMatrix, 1.0);
   }
-  if (more.x > 0.0) {
-    c = wash(c, more.x);
+  if (gmore.x > 0.0) {
+    c = wash(c, gmore.x);
   }
-  if (glow.w > 0.0) {
-    float2 o = p - glow.xy;
-    c = glowLight(c, glow.w * exp(-dot(o, o) * glow.z));
+  if (gglow.w > 0.0) {
+    float2 o = p - gglow.xy;
+    c = glowLight(c, gglow.w * exp(-dot(o, o) * gglow.z));
   }
   return float4(c * a, a);
 }

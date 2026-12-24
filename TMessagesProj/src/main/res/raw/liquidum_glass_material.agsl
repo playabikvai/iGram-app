@@ -11,10 +11,10 @@ uniform shader img;
 uniform float2 center;   // the shape's center (pixels)
 uniform float2 size;     // its half size (pixels)
 uniform float4 radius;   // corner radii (pixels): right-bottom, right-top, left-bottom, left-top
-uniform float4 pass;     // pixels per point, ovalization, system dark (0/1), fixed face (large glass: 1)
-uniform float4 optics;   // inner refraction and its height (points), refraction (0 to 1), face chroma gain
-uniform float4 more;     // press wash, bleed opacity, increase contrast (0/1), reduce transparency (0/1)
-uniform float4 glow;     // fingertip glow: center.xy, 1 / (2 variance) (pixels), peak alpha
+uniform float4 gpass;     // pixels per point, ovalization, system dark (0/1), fixed face (large glass: 1)
+uniform float4 goptics;   // inner refraction and its height (points), refraction (0 to 1), face chroma gain
+uniform float4 gmore;     // press wash, bleed opacity, increase contrast (0/1), reduce transparency (0/1)
+uniform float4 gglow;     // fingertip glow: center.xy, 1 / (2 variance) (pixels), peak alpha
 uniform float4 tintLightBright; // tint over white glass (.rgb) with its alpha, light appearance
 uniform float4 tintLightDark;   // over black glass (.rgb), .w: painted
 uniform float4 tintDarkBright;  // the same, dark appearance
@@ -158,11 +158,11 @@ float3 tint(float3 c, float4 bright, float4 dark) {
 
 // ---- Lighting.
 
-float3 rimLight(float3 c, float depth, float2 n, float k, float curvature, float3 matrix, float amount) {
+float3 rimLight(float3 c, float depth, float2 n, float k, float curvature, float3 rimM, float amount) {
   float u = min(depth / kRimHeight, 1.0);
   float alpha = abs(dot(n, kLight)) * (1.0 - curvature * u);
   alpha *= clamp((kRimHeight - depth) * k * 2.0 + 0.5, 0.0, 1.0);
-  return mix(c, vibrant(c, matrix), alpha * amount);
+  return mix(c, vibrant(c, rimM), alpha * amount);
 }
 
 // The press wash over color c, which UIKit clips to white.
@@ -195,10 +195,10 @@ float backdropLuma() {
 // UIKit turns its glass dark below 0.210 and light above 0.492 with the system light, below 0.584 and above 0.867
 // with it dark (here without hysteresis: between the two the system's appearance holds).
 bool appearance(out float4 face, out float3 rimMatrix) {
-  bool systemDark = pass.z > 0.5;
+  bool systemDark = gpass.z > 0.5;
   bool dark = systemDark;
   bool contrastFill = false;
-  if (pass.w > 0.5) {
+  if (gpass.w > 0.5) {
     // Large glass's fixed inputs.
     face = dark ? float4(0.2, 0.6, 0.4, 0.0) : float4(0.5, 1.03, 0.4, 1.0);
   } else {
@@ -212,12 +212,12 @@ bool appearance(out float4 face, out float3 rimMatrix) {
     float black = clamp(1.032 * s - 0.15, 0.1, 0.85);
     float white = clamp(1.032 * s - 0.15 + 0.6, 0.0, dark ? 0.9 : 1.03);
     float fill = dark ? clamp(0.25 + 0.367 * s, 0.25, 0.5) : clamp(0.75 - 0.517 * s, 0.25, 0.6);
-    bool reduce = more.w > 0.5 && !dark;
+    bool reduce = gmore.w > 0.5 && !dark;
     if (reduce) {
       black = 0.9;
       white = 0.9;
     }
-    if ((more.z > 0.5 || more.w > 0.5) && !dark) {
+    if ((gmore.z > 0.5 || gmore.w > 0.5) && !dark) {
       fill = 1.0 - 0.2 * (1.0 - fill);
     }
     face = float4(black, white, fill, dark ? 0.0 : 1.0);

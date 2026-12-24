@@ -8,7 +8,7 @@ float shapeAt(float2 p, out float2 n, out float2 slope) {
   float4 s = float4(center, size);
   float r = cornerAt(p, center, radius);
   float d = continuousBox(p, s, r);
-  n = roundOutward(p, s, min(r * kGradientRound, min(size.x, size.y)), pass.y);
+  n = roundOutward(p, s, min(r * kGradientRound, min(size.x, size.y)), gpass.y);
   slope = n;
   return d;
 }

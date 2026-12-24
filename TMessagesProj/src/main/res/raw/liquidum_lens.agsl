@@ -30,7 +30,6 @@ const float kLensInner = 17.5;
 const float kLensInnerHeight = 7.0;
 const float kLensTone = 0.97;
 const float kAberrationDepth = 14.0;
-const float2x2 kAberration = float2x2(-1.499, 2.235, 5.925, 0.706);
 const float kRestBlur = 2.22;
 const float kMaterialFade = 4.0;
 const float kLensRimCurvature = 0.8;
@@ -78,12 +77,12 @@ float2 outward(float2 p, float4 s, float oval) {
 
 // ---- Lighting.
 
-float3 rim(float3 c, float2 p, float4 shape, float k, float curvature, float3 matrix, float amount) {
+float3 rim(float3 c, float2 p, float4 shape, float k, float curvature, float3 rimM, float amount) {
   float depth = max(-capsule(p, shape), 0.0) / k;
   if (amount <= 0.0 || depth >= kRimHeight + 0.5 / k) {
     return c;
   }
-  return rimLight(c, depth, outward(p, shape, 0.0), k, curvature, matrix, amount);
+  return rimLight(c, depth, outward(p, shape, 0.0), k, curvature, rimM, amount);
 }
 
 float shade(float2 p, float4 shape, float k, float3 shadow, float reach) {
@@ -231,7 +230,8 @@ half4 main(float2 fragCoord) {
     float3 glass = material(p, lift, tone);
     float spread = clamp(1.0 - depth / (kAberrationDepth * uMore.w * k), 0.0, 1.0);
     if (spread > 0.0 && stage(kDispersionStage)) {
-      float2 v = kAberration * ((p - uLens.xy) / uLens.zw) * uMore.w * k;
+      float2x2 aberration = float2x2(-1.499, 2.235, 5.925, 0.706);
+      float2 v = aberration * ((p - uLens.xy) / uLens.zw) * uMore.w * k;
       float4 texels = lensTexels();
       float3 dispersed = float3(0.0);
       for (int i = 0; i < 7; i++) {

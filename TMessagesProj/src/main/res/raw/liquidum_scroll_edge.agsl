@@ -1,0 +1,53 @@
+// iGram Liquidum port: scroll_edge.frag of NeoUI's glass engine (adapted from Liquidum 1.1.0, MIT License,
+// Copyright (c) 2026 Mohammed AL-Samarraie), line by line in AGSL.
+//
+// UIKit's scroll-edge effect (iOS 26's soft edge, UIKit.ScrollEdgeEffectView) over the content under a bar. Its mask
+// is a soft step at the edge line: m = Phi(d / 18pt), d the distance past the line into the bar. Under it, through the
+// mask: a variable blur (up to 1.72pt, its mask remapped to 1.25 m - 0.25); with the system light over darker content,
+// black at 0.25; otherwise a wash toward the page's background (0.8 light; dark 0.85, 0.6 or 0.3 as the content is
+// darker or lighter). Two passes, chained: the blur across (uAmount.w = 1), then down with the black and the wash.
+
+uniform shader content;
+uniform float4 uEdge;     // edge line y (px), direction (+1: the bar is above), mask sigma (px), blur sigma (px)
+uniform float4 uAmount;   // blur weight, black, wash, pass (1: the blur across; 0: the blur down, then black and wash)
+uniform float4 uWash;     // the wash's color (rgb)
+
+float tanhApprox(float x) {
+  float e = exp(2.0 * clamp(x, -10.0, 10.0));
+  return (e - 1.0) / (e + 1.0);
+}
+
+// The standard normal's distribution function (a tanh fit, within 0.001).
+float phi(float z) {
+  return 0.5 * (1.0 + tanhApprox(0.7978846 * (z + 0.044715 * z * z * z)));
+}
+
+float3 at(float2 p) {
+  return float3(content.eval(p).rgb);
+}
+
+half4 main(float2 p) {
+  float m = phi(uEdge.y * (uEdge.x - p.y) / uEdge.z);
+  half4 src = content.eval(p);
+  float3 c = float3(src.rgb);
+  float w = uAmount.x * clamp(1.25 * m - 0.25, 0.0, 1.0);
+  float sigma = uEdge.w * w;
+  bool across = uAmount.w > 0.5;
+  if (sigma > 0.25) {
+    float2 stp = (across ? float2(1.0, 0.0) : float2(0.0, 1.0)) * sigma;
+    float3 sum = float3(0.0);
+    float total = 0.0;
+    for (int i = -8; i <= 8; i++) {
+      float t = float(i) * 0.25;
+      float k = exp(-0.5 * t * t);
+      sum += k * at(p + stp * t);
+      total += k;
+    }
+    c = sum / total;
+  }
+  if (!across) {
+    c *= 1.0 - uAmount.y * m;
+    c = mix(c, uWash.rgb, uAmount.z * m);
+  }
+  return half4(half3(c), src.a);
+}

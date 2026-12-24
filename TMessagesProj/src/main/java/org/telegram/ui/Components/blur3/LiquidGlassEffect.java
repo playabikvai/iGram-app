@@ -183,10 +183,10 @@ public class LiquidGlassEffect {
             shader.setFloatUniform("size", width / 2 * scale, height / 2 * scale);
             shader.setFloatUniform("radius", radiusRightBottom * scale, radiusRightTop * scale, radiusLeftBottom * scale, radiusLeftTop * scale);
             // pixels per point, ovalization (0.5 for regular glass over 64pt), system dark, large glass's fixed face
-            shader.setFloatUniform("pass", density * scale, shortSide > 64 ? 0.5f : 0f, isDark ? 1f : 0f, shortSide > 64 ? 1f : 0f);
-            shader.setFloatUniform("optics", (float) optics.inner, (float) optics.innerHeight, 1f, 1f);
-            shader.setFloatUniform("more", pressWash, (float) GlassOptics.bleedOpacity(shortSide, isDark), 0f, 0f);
-            shader.setFloatUniform("glow", glowX * scale, glowY * scale, glowInv * downsample * downsample, glowAlpha);
+            shader.setFloatUniform("gpass", density * scale, shortSide > 64 ? 0.5f : 0f, isDark ? 1f : 0f, shortSide > 64 ? 1f : 0f);
+            shader.setFloatUniform("goptics", (float) optics.inner, (float) optics.innerHeight, 1f, 1f);
+            shader.setFloatUniform("gmore", pressWash, (float) GlassOptics.bleedOpacity(shortSide, isDark), 0f, 0f);
+            shader.setFloatUniform("gglow", glowX * scale, glowY * scale, glowInv * downsample * downsample, glowAlpha);
             setTint(foregroundColor);
             if (shader == arrowShader) {
                 shader.setFloatUniform("thickness", thickness * scale);
@@ -218,7 +218,7 @@ public class LiquidGlassEffect {
                 // the glow is about the body's origin: placed with the center
                 final float originX = (bodyX - nodeOffsetX) / downsample;
                 final float originY = (bodyY - nodeOffsetY) / downsample;
-                shader.setFloatUniform("glow", originX + glowX / downsample, originY + glowY / downsample, glowInv * downsample * downsample, glowAlpha);
+                shader.setFloatUniform("gglow", originX + glowX / downsample, originY + glowY / downsample, glowInv * downsample * downsample, glowAlpha);
             }
             phaseEffect = RenderEffect.createRuntimeShaderEffect(shader, "img");
             effectPool[effectIndex] = phaseEffect;
