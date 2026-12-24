@@ -258,6 +258,110 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
     /* iGram: iOS alert look */
     private boolean igramIosButtons;
+    /**
+     * iGram: NeoUI's GlassAlert (engine/glass_alert.dart, _AlertMetrics, iOS 26.5): a 320pt panel of Liquidum glass
+     * with corners of 34pt, the title in 17pt semibold and the message in 15pt, 30pt in; the actions as 48pt
+     * capsules 8pt apart, 16pt in; it grows in from 1.2 times its size on a critically damped spring as it fades in,
+     * over a dim of 0.2 (0.48 dark) that eases in over 0.275s. Every message alert of the app.
+     */
+    private boolean igramGlass;
+    private org.telegram.ui.Components.liquidum.LiquidumSurface igramSurface;
+    private static final float IGRAM_GLASS_RADIUS = 34;
+    private static final float IGRAM_GLASS_GROW = 1.2f;
+    private static final long IGRAM_GLASS_SHOW_MS = 330;
+    private static final long IGRAM_GLASS_DIM_MS = 275;
+
+    private boolean igramDark() {
+        return AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f;
+    }
+
+    /** NeoUI's alert width: 320pt, at least 16pt from the screen's sides. */
+    private int igramGlassWidth() {
+        return Math.min(dp(320), AndroidUtilities.displaySize.x - dp(32));
+    }
+
+    private static boolean igramIsRed(int color) {
+        final int r = android.graphics.Color.red(color), g = android.graphics.Color.green(color), b = android.graphics.Color.blue(color);
+        return r > 150 && g < 120 && b < 120;
+    }
+
+    /** The cancel action of an alert (Telegram's negative button) is UIKit's prominent one: a blue capsule. */
+    private boolean igramProminent(Object tag, int color) {
+        return Integer.valueOf(Dialog.BUTTON_NEGATIVE).equals(tag) && !igramIsRed(color);
+    }
+
+    /** The label of an action: white on the blue capsule, the system red for a destructive one, else the label color. */
+    private int igramLabelColor(Object tag, int color) {
+        if (!igramGlass || !igramIosButtons) {
+            return color;
+        }
+        final boolean dark = igramDark();
+        if (igramProminent(tag, color)) {
+            return 0xFFFFFFFF;
+        }
+        if (igramIsRed(color)) {
+            return dark ? 0xFFFF4245 : 0xFFFF383C;
+        }
+        return dark ? 0xFFFFFFFF : 0xFF000000;
+    }
+
+    private android.graphics.drawable.Drawable igramButtonBackground(Object tag, int color) {
+        if (!igramGlass || !igramIosButtons) {
+            return igramButtonBackground(color);
+        }
+        final boolean dark = igramDark();
+        final boolean prominent = igramProminent(tag, color);
+        // NeoUI: black at 0.12 on light glass, white at 0.108 on dark; pressed at 0.4 of that; the blue one 18% darker
+        final int fill = prominent ? (dark ? 0xFF0A84FF : 0xFF007AFE) : (dark ? 0x1CFFFFFF : 0x1F000000);
+        final int pressed = prominent ? androidx.core.graphics.ColorUtils.blendARGB(fill, 0xFF000000, 0.18f) : Theme.multAlpha(fill, 0.4f);
+        final android.graphics.drawable.GradientDrawable normal = new android.graphics.drawable.GradientDrawable();
+        normal.setCornerRadius(dp(24));
+        normal.setColor(fill);
+        final android.graphics.drawable.GradientDrawable down = new android.graphics.drawable.GradientDrawable();
+        down.setCornerRadius(dp(24));
+        down.setColor(pressed);
+        final android.graphics.drawable.StateListDrawable states = new android.graphics.drawable.StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_pressed}, down);
+        states.addState(new int[]{}, normal);
+        // the press eases in quickly and lets go more slowly, as UIKit's
+        states.setEnterFadeDuration(90);
+        states.setExitFadeDuration(260);
+        return states;
+    }
+
+    /** The actions as NeoUI's: 17pt labels, the prominent one semibold; stacked, the cancel action last. */
+    private void igramStyleButtons() {
+        if (!igramGlass || !igramIosButtons || buttonsLayout == null) {
+            return;
+        }
+        View cancel = null;
+        for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+            final View child = buttonsLayout.getChildAt(i);
+            if (child instanceof TextView && child.getTag() != null) {
+                final TextView button = (TextView) child;
+                button.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+                final boolean prominent = igramProminent(button.getTag(), getThemedColor(dialogButtonColorKey));
+                button.setTypeface(prominent ? AndroidUtilities.bold() : android.graphics.Typeface.DEFAULT);
+                if (Integer.valueOf(Dialog.BUTTON_NEGATIVE).equals(button.getTag())) {
+                    cancel = button;
+                }
+            }
+        }
+        if (verticalButtons && cancel != null && buttonsLayout.indexOfChild(cancel) != buttonsLayout.getChildCount() - 1) {
+            final ViewGroup.LayoutParams lp = cancel.getLayoutParams();
+            buttonsLayout.removeView(cancel);
+            buttonsLayout.addView(cancel, lp);
+        }
+        if (verticalButtons) {
+            for (int i = 0; i < buttonsLayout.getChildCount(); i++) {
+                final ViewGroup.LayoutParams lp = buttonsLayout.getChildAt(i).getLayoutParams();
+                if (lp instanceof ViewGroup.MarginLayoutParams) {
+                    ((ViewGroup.MarginLayoutParams) lp).topMargin = i == 0 ? 0 : dp(8);
+                    ((ViewGroup.MarginLayoutParams) lp).bottomMargin = 0;
+                }
+            }
+        }
+    }
     private final View[] igramButtonsOrder = new View[4];
 
     private boolean igramCenterText() {
@@ -287,11 +391,11 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private void igramMeasureButtons(ViewGroup layout, int availableWidth) {
         final int n = igramCollectButtons(layout);
         if (n == 0) return;
-        final int w = Math.max(0, (availableWidth - dp(10) * (n - 1)) / n);
+        final int w = Math.max(0, (availableWidth - dp(igramGlass ? 8 : 10) * (n - 1)) / n);
         for (int i = 0; i < n; i++) {
             igramButtonsOrder[i].measure(
                 View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(dp(44), View.MeasureSpec.EXACTLY));
+                View.MeasureSpec.makeMeasureSpec(dp(igramGlass ? 48 : 44), View.MeasureSpec.EXACTLY));
         }
     }
 
@@ -300,7 +404,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (n == 0) return false;
         final int start = layout.getPaddingLeft();
         final int end = width - layout.getPaddingRight();
-        final int gap = dp(10);
+        final int gap = dp(igramGlass ? 8 : 10);
         final int w = Math.max(0, (end - start - gap * (n - 1)) / n);
         final int top = layout.getPaddingTop();
         View positive = null;
@@ -437,6 +541,13 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         final boolean isDark = AndroidUtilities.computePerceivedBrightness(backgroundColor) < 0.721f;
         blurredNativeBackground = supportsNativeBlur() && progressViewStyle == ALERT_TYPE_MESSAGE;
         blurredBackground = (blurredNativeBackground || !supportsNativeBlur()/* && SharedConfig.getDevicePerformanceClass() >= SharedConfig.PERFORMANCE_CLASS_HIGH && LiteMode.isEnabled(LiteMode.FLAG_CHAT_BLUR)*/) && isDark;
+        // iGram: every message alert is NeoUI's GlassAlert, on Liquidum glass (frosted below Android 13)
+        igramGlass = progressStyle == ALERT_TYPE_MESSAGE;
+        if (igramGlass) {
+            blurredBackground = true;
+            blurredNativeBackground = false;
+            dimAlpha = isDark ? 0.48f : 0.2f;
+        }
 
         backgroundPaddings = new Rect();
         if (progressStyle != ALERT_TYPE_SPINNER || blurredBackground) {
@@ -520,7 +631,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 int availableHeight = maxContentHeight = height - getPaddingTop() - getPaddingBottom();
                 int availableWidth = width - getPaddingLeft() - getPaddingRight();
 
-                int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(availableWidth - dp(48), MeasureSpec.EXACTLY);
+                int childWidthMeasureSpec = MeasureSpec.makeMeasureSpec(availableWidth - dp(igramGlass ? 60 : 48), MeasureSpec.EXACTLY);
                 int childFullWidthMeasureSpec = MeasureSpec.makeMeasureSpec(availableWidth, MeasureSpec.EXACTLY);
                 LayoutParams layoutParams;
 
@@ -588,7 +699,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                         layoutParams.topMargin = titleTextView == null && messageTextView.getVisibility() == GONE ? dp(8) : 0;
                         layoutParams.bottomMargin = dp(8);
                     } else if (messageTextView.getVisibility() == VISIBLE) {
-                        layoutParams.topMargin = titleTextView == null ? dp(19) : 0;
+                        layoutParams.topMargin = titleTextView == null ? dp(igramGlass ? 22 : 19) : 0;
                         layoutParams.bottomMargin = dp(20);
                     }
 
@@ -636,7 +747,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                             maxWidth = dp(356);
                         }
 
-                        final int dialogWidth = Math.min(maxWidth, calculatedWidth) + backgroundPaddings.left + backgroundPaddings.right;
+                        final int dialogWidth = (igramGlass ? igramGlassWidth() : Math.min(maxWidth, calculatedWidth)) + backgroundPaddings.left + backgroundPaddings.right;
                         if (needStarsBalance) {
                             // the window is fullscreen here: resize the dialog inside it instead of the window
                             final ViewGroup.LayoutParams lp = getLayoutParams();
@@ -704,7 +815,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
          * layout of its content (the keyboard lifts it), so its place on the screen is checked before every frame.
          */
         private final ViewTreeObserver.OnPreDrawListener blurLocationListener = () -> {
-            if (blurDrawable != null) {
+            if (blurDrawable != null || igramSurface != null) {
                 getLocationOnScreen(locationTmp);
                 if (locationTmp[0] != containerViewLocation[0] || locationTmp[1] != containerViewLocation[1]) {
                     containerViewLocation[0] = locationTmp[0];
@@ -744,11 +855,17 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                             (getHeight() + h) / 2f
                     );
                 } else {
-                    r = dp(20);
+                    r = dp(igramGlass ? IGRAM_GLASS_RADIUS : 20);
                     AndroidUtilities.rectTmp.set(getPaddingLeft(), getPaddingTop(), getMeasuredWidth() - getPaddingRight(), getMeasuredHeight() - getPaddingBottom());
                 }
 
-                if (blurDrawable != null) {
+                if (igramGlass && igramSurface != null) {
+                    igramSurface.setRadii(r, r);
+                    igramSurface.setSourceOffset(containerViewLocation[0], containerViewLocation[1]);
+                    AndroidUtilities.rectTmp.roundOut(blurDrawableBounds);
+                    igramSurface.setBounds(blurDrawableBounds);
+                    igramSurface.draw(canvas);
+                } else if (blurDrawable != null) {
                     blurDrawable.setRadius(r);
                     blurDrawable.setSourceOffset(containerViewLocation[0], containerViewLocation[1]);
                     // floored like the progress view's own layout, so the blur stays under it
@@ -789,6 +906,9 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     private boolean needStarsBalance;
 
     private int getDialogWidth() {
+        if (igramGlass) {
+            return igramGlassWidth() + backgroundPaddings.left + backgroundPaddings.right;
+        }
         final int calculatedWidth = AndroidUtilities.displaySize.x - dp(48) - additioanalHorizontalPadding * 2;
         int maxWidth;
         if (AndroidUtilities.isTablet()) {
@@ -863,6 +983,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     if (blurDrawable != null) {
                         blurDrawable.updateColors();
                     }
+                    igramUpdateSurfaceColors();
                     if (containerView != null) {
                         containerView.invalidate();
                     }
@@ -902,7 +1023,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         containerView.setOrientation(LinearLayout.VERTICAL);
         if ((blurredBackground || progressViewStyle == ALERT_TYPE_SPINNER) && progressViewStyle != ALERT_TYPE_LOADING) {
             containerView.setBackground(null);
-            containerView.setPadding(0, 0, 0, 0);
+            if (igramGlass) {
+                // the glass inside the old card's paddings: room for its shadow in the window
+                containerView.setPadding(backgroundPaddings.left, backgroundPaddings.top, backgroundPaddings.right, backgroundPaddings.bottom);
+            } else {
+                containerView.setPadding(0, 0, 0, 0);
+            }
             if (blurredBackground && !blurredNativeBackground) {
                 containerView.setWillNotDraw(false);
             }
@@ -1013,20 +1139,28 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             topView.setPadding(0, 0, 0, 0);
             containerView.addView(topView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, topHeight, Gravity.LEFT | Gravity.TOP, 0, 0, 0, 0));
         }
+        if (igramGlass && (topImageView != null || topView != null)) {
+            // the picture on top inside the glass's corners
+            containerView.setOutlineProvider(ViewOutlineProviderImpl.boundsWithPaddingFromViewAndRoundRect(dp(IGRAM_GLASS_RADIUS)));
+            containerView.setClipToOutline(true);
+        }
 
         if (title != null) {
             titleContainer = new FrameLayout(getContext());
-            containerView.addView(titleContainer, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, topAnimationIsNew || igramCenterText() ? Gravity.CENTER_HORIZONTAL : 0, 24, 0, 24, 0));
+            containerView.addView(titleContainer, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, topAnimationIsNew || igramCenterText() ? Gravity.CENTER_HORIZONTAL : 0, igramGlass ? 30 : 24, 0, igramGlass ? 30 : 24, 0));
 
             titleTextView = new SpoilersTextView(getContext(), false);
             NotificationCenter.listenEmojiLoading(titleTextView);
             titleTextView.cacheType = AnimatedEmojiDrawable.CACHE_TYPE_ALERT_PREVIEW;
             titleTextView.setText(title);
             titleTextView.setTextColor(lastTitleTextColor = getThemedColor(Theme.key_dialogTextBlack)); // re-applied in updateThemeColors unless customTextColor
-            titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20);
+            titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, igramGlass ? 17 : 20);
             titleTextView.setTypeface(AndroidUtilities.bold());
+            if (igramGlass && Build.VERSION.SDK_INT >= 28) {
+                titleTextView.setLineHeight(dp(22));
+            }
             titleTextView.setGravity((topAnimationIsNew || igramCenterText() ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP);
-            titleContainer.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew || igramCenterText() ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 0, 19, 0, topAnimationIsNew ? 4 : (subtitle != null ? 2 : (items != null ? 14 : 10))));
+            titleContainer.addView(titleTextView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew || igramCenterText() ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 0, igramGlass && !topAnimationIsNew ? 22 : 19, 0, topAnimationIsNew ? 4 : (subtitle != null ? 2 : (items != null ? 14 : (igramGlass ? 7 : 10)))));
         }
 
         if (secondTitle != null && title != null) {
@@ -1084,7 +1218,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         messageTextView = new EffectsTextView(getContext());
         NotificationCenter.listenEmojiLoading(messageTextView);
         messageTextView.setTextColor(lastMessageTextColor = getThemedColor(topAnimationIsNew ? Theme.key_windowBackgroundWhiteGrayText : Theme.key_dialogTextBlack)); // re-applied in updateThemeColors unless customTextColor
-        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+        messageTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, igramGlass ? 15 : 16);
+        if (igramGlass && Build.VERSION.SDK_INT >= 28) {
+            messageTextView.setLineHeight(dp(20));
+        }
         messageTextView.setMovementMethod(new AndroidUtilities.LinkMovementMethodMy());
         ThemeBind.linkTextColor(messageTextView, Theme.key_dialogTextLink, themedColors);
         if (!messageTextViewClickable) {
@@ -1127,7 +1264,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             if (aboveMessageView != null) {
                 scrollContainer.addView(aboveMessageView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 22, 4, 22, 12));
             }
-            scrollContainer.addView(messageTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew || igramCenterText() ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, 24, 0, 24, customView != null || items != null ? customViewOffset : 0));
+            scrollContainer.addView(messageTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, (topAnimationIsNew || igramCenterText() ? Gravity.CENTER_HORIZONTAL : LocaleController.isRTL ? Gravity.RIGHT : Gravity.LEFT) | Gravity.TOP, igramGlass ? 30 : 24, 0, igramGlass ? 30 : 24, customView != null || items != null ? customViewOffset : 0));
             if (bottomView != null) {
                 scrollContainer.addView(bottomView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 22, 12, 22, 0));
             }
@@ -1206,7 +1343,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             if (igramIosButtons && !verticalButtons && !buttonsInTwoRows && igramButtonsCount == 2) {
                 // iGram: side-by-side capsules only when each label fits its half, otherwise stack (like iOS)
                 final TextPaint igramPaint = new TextPaint();
-                igramPaint.setTextSize(dp(16));
+                igramPaint.setTextSize(dp(igramGlass ? 17 : 16));
                 igramPaint.setTypeface(AndroidUtilities.bold());
                 float igramMaxLabel = 0;
                 final CharSequence[] igramLabels = {positiveButtonText, negativeButtonText, negative2ButtonText, neutralButtonText};
@@ -1215,8 +1352,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                         igramMaxLabel = Math.max(igramMaxLabel, igramPaint.measureText(label, 0, label.length()));
                     }
                 }
-                final int igramDialogWidth = Math.min(AndroidUtilities.displaySize.x, dp(AndroidUtilities.isTablet() ? 446 : 400)) - dp(48);
-                final int igramHalf = (igramDialogWidth - dp(32) - dp(10)) / 2;
+                final int igramDialogWidth = igramGlass ? igramGlassWidth() : Math.min(AndroidUtilities.displaySize.x, dp(AndroidUtilities.isTablet() ? 446 : 400)) - dp(48);
+                final int igramHalf = (igramDialogWidth - dp(32) - dp(igramGlass ? 8 : 10)) / 2;
                 if (igramMaxLabel + dp(24) > igramHalf) {
                     verticalButtons = true;
                 }
@@ -1368,12 +1505,16 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 buttonsLayout.setPadding(dp(16), 0, dp(16), dp(4));
                 buttonsLayout.setTranslationY(-dp(6));
             } else if (igramIosButtons && !buttonsInTwoRows) {
-                buttonsLayout.setPadding(dp(16), dp(4), dp(16), dp(12));
+                if (igramGlass) {
+                    buttonsLayout.setPadding(dp(16), 0, dp(16), dp(16));
+                } else {
+                    buttonsLayout.setPadding(dp(16), dp(4), dp(16), dp(12));
+                }
             } else {
                 buttonsLayout.setPadding(dp(8), dp(8), dp(8), dp(8));
             }
             containerView.addView(buttonsLayout, LayoutHelper.createLinear(
-                LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : (igramIosButtons && !verticalButtons ? 60 : (igramIosButtons ? LayoutHelper.WRAP_CONTENT : 52))));
+                LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : (igramIosButtons && !verticalButtons ? (igramGlass ? 64 : 60) : (igramIosButtons ? LayoutHelper.WRAP_CONTENT : 52))));
             if (topAnimationIsNew) {
                 buttonsLayout.setTranslationY(-dp(8));
             }
@@ -1388,8 +1529,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
                     @Override
                     public void setTextColor(int color) {
-                        super.setTextColor(color);
-                        setBackground(igramButtonBackground(color));
+                        super.setTextColor(igramLabelColor(getTag(), color));
+                        setBackground(igramButtonBackground(getTag(), color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1399,10 +1540,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setGravity(Gravity.CENTER);
                 textView.setTypeface(AndroidUtilities.bold());
                 textView.setText(positiveButtonText);
-                textView.setBackground(igramButtonBackground(getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igramButtonBackground(textView.getTag(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
-                    buttonsLayout.addView(textView, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, Gravity.FILL_HORIZONTAL, 0, 4, 0, 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
+                    buttonsLayout.addView(textView, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, igramGlass ? 48 : 44, Gravity.FILL_HORIZONTAL, 0, igramGlass ? 0 : 4, 0, igramGlass ? 0 : 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.RIGHT));
                 }
@@ -1427,8 +1568,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
                     @Override
                     public void setTextColor(int color) {
-                        super.setTextColor(color);
-                        setBackground(igramButtonBackground(color));
+                        super.setTextColor(igramLabelColor(getTag(), color));
+                        setBackground(igramButtonBackground(getTag(), color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1440,10 +1581,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setText(negativeButtonText.toString());
-                textView.setBackground(igramButtonBackground(getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igramButtonBackground(textView.getTag(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
-                    buttonsLayout.addView(textView, 0, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, Gravity.FILL_HORIZONTAL, 0, 4, 0, 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
+                    buttonsLayout.addView(textView, 0, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, igramGlass ? 48 : 44, Gravity.FILL_HORIZONTAL, 0, igramGlass ? 0 : 4, 0, igramGlass ? 0 : 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.RIGHT));
                 }
@@ -1468,8 +1609,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
                     @Override
                     public void setTextColor(int color) {
-                        super.setTextColor(color);
-                        setBackground(igramButtonBackground(color));
+                        super.setTextColor(igramLabelColor(getTag(), color));
+                        setBackground(igramButtonBackground(getTag(), color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1481,10 +1622,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setText(neutralButtonText.toString());
-                textView.setBackground(igramButtonBackground(getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igramButtonBackground(textView.getTag(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
-                    buttonsLayout.addView(textView, 1, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, Gravity.FILL_HORIZONTAL, 0, 4, 0, 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
+                    buttonsLayout.addView(textView, 1, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, igramGlass ? 48 : 44, Gravity.FILL_HORIZONTAL, 0, igramGlass ? 0 : 4, 0, igramGlass ? 0 : 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.LEFT));
                 }
@@ -1509,8 +1650,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
 
                     @Override
                     public void setTextColor(int color) {
-                        super.setTextColor(color);
-                        setBackgroundDrawable(igramButtonBackground(color));
+                        super.setTextColor(igramLabelColor(getTag(), color));
+                        setBackgroundDrawable(igramButtonBackground(getTag(), color));
                     }
                 };
                 textView.setMinWidth(dp(64));
@@ -1522,10 +1663,10 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 textView.setEllipsize(TextUtils.TruncateAt.END);
                 textView.setSingleLine(true);
                 textView.setText(negative2ButtonText.toString());
-                textView.setBackground(igramButtonBackground(getThemedColor(dialogButtonColorKey)));
+                textView.setBackground(igramButtonBackground(textView.getTag(), getThemedColor(dialogButtonColorKey)));
                 textView.setPadding(dp(12), 0, dp(12), 0);
                 if (verticalButtons) {
-                    buttonsLayout.addView(textView, 0, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 44, Gravity.FILL_HORIZONTAL, 0, 4, 0, 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
+                    buttonsLayout.addView(textView, 0, (igramIosButtons ? LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, igramGlass ? 48 : 44, Gravity.FILL_HORIZONTAL, 0, igramGlass ? 0 : 4, 0, igramGlass ? 0 : 4) : LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 40, Gravity.FILL_HORIZONTAL)));
                 } else {
                     buttonsLayout.addView(textView, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 40, Gravity.TOP | Gravity.RIGHT));
                 }
@@ -1545,6 +1686,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                     ((ViewGroup.MarginLayoutParams) buttonsLayout.getChildAt(i).getLayoutParams()).topMargin = dp(6);
                 }
             }
+            igramStyleButtons();
         }
 
         Window window = getWindow();
@@ -1630,6 +1772,21 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
      */
     private void prepareBlurSnapshot() {
         releaseBlurSnapshot();
+        if (igramGlass) {
+            final org.telegram.ui.Components.liquidum.LiquidumSurface surface = igramSurface = new org.telegram.ui.Components.liquidum.LiquidumSurface();
+            igramUpdateSurfaceColors();
+            org.telegram.ui.Components.liquidum.LiquidumSurface.capture((bitmap, matrix) -> {
+                if (igramSurface != surface) {
+                    if (bitmap != null) bitmap.recycle();
+                    return;
+                }
+                surface.setSnapshot(bitmap, matrix);
+                if (containerView != null) {
+                    containerView.invalidate();
+                }
+            });
+            return;
+        }
         final float downscale = 8f;
         AndroidUtilities.makeGlobalBlurBitmap(bitmap -> {
             if (bitmap == null) {
@@ -1718,6 +1875,7 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         if (blurDrawable != null) {
             blurDrawable.updateColors();
         }
+        igramUpdateSurfaceColors();
     }
 
     private boolean customTextColor;
@@ -1975,7 +2133,12 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 window.setDimAmount((float) a.getAnimatedValue());
             }
         });
-        animator.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        if (igramGlass) {
+            // NeoUI: the dim eases out (cubic) over 0.275s
+            animator.setDuration(IGRAM_GLASS_DIM_MS).setInterpolator(new DecelerateInterpolator(1.5f));
+        } else {
+            animator.setDuration(WINDOW_ANIMATION_SCALE_DURATION).setInterpolator(CubicBezierInterpolator.EASE_BOTH);
+        }
         animator.start();
     }
 
@@ -1997,8 +2160,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         AndroidUtilities.cancelRunOnUIThread(exitTimeout);
         cancelWindowAnimation();
         if (!fromExit) {
-            containerView.setScaleX(WINDOW_ANIMATION_SCALE);
-            containerView.setScaleY(WINDOW_ANIMATION_SCALE);
+            containerView.setScaleX(igramGlass ? IGRAM_GLASS_GROW : WINDOW_ANIMATION_SCALE);
+            containerView.setScaleY(igramGlass ? IGRAM_GLASS_GROW : WINDOW_ANIMATION_SCALE);
             windowContentView.setAlpha(0f);
         }
         windowAnimator = createWindowAnimator(1f, 1f);
@@ -2032,7 +2195,8 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
             exitKeyboardHidden = true;
             finishExitIfDone();
         }));
-        final AnimatorSet animator = windowAnimator = createWindowAnimator(WINDOW_ANIMATION_SCALE, 0f);
+        // iGram: NeoUI's alert fades away at its size
+        final AnimatorSet animator = windowAnimator = createWindowAnimator(igramGlass ? containerView.getScaleX() : WINDOW_ANIMATION_SCALE, 0f);
         animator.addListener(new AnimatorListenerAdapter() {
             @Override
             public void onAnimationEnd(Animator animation) {
@@ -2055,7 +2219,24 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
         }
     }
 
+    private android.view.animation.Interpolator igramShowSpring;
+
     private AnimatorSet createWindowAnimator(float scale, float alpha) {
+        if (igramGlass) {
+            // NeoUI's GlassAlert: its presence and its scale on one critically damped spring (2π / 22.9)
+            if (igramShowSpring == null) {
+                igramShowSpring = new org.telegram.ui.Components.liquidum.NeoSpringInterpolator(
+                        org.telegram.ui.Components.liquidum.NeoSpringInterpolator.ALERT_RESPONSE, 1, IGRAM_GLASS_SHOW_MS);
+            }
+            final ObjectAnimator sx = ObjectAnimator.ofFloat(containerView, View.SCALE_X, containerView.getScaleX(), scale);
+            final ObjectAnimator sy = ObjectAnimator.ofFloat(containerView, View.SCALE_Y, containerView.getScaleY(), scale);
+            final ObjectAnimator a = ObjectAnimator.ofFloat(windowContentView, View.ALPHA, windowContentView.getAlpha(), alpha);
+            final AnimatorSet set = new AnimatorSet();
+            set.playTogether(sx, sy, a);
+            set.setDuration(IGRAM_GLASS_SHOW_MS);
+            set.setInterpolator(igramShowSpring);
+            return set;
+        }
         // decelerate_quint and decelerate_cubic of the system's animations
         final Interpolator scaleInterpolator = new DecelerateInterpolator(2.5f);
         final Interpolator alphaInterpolator = new DecelerateInterpolator(1.5f);
@@ -2121,7 +2302,20 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
     }
 
 
+    /** The glass's fallback color (the card's at 0.8 dark, 0.92 light, over the frosted snapshot) and the dim it sees. */
+    private void igramUpdateSurfaceColors() {
+        if (igramSurface == null) {
+            return;
+        }
+        igramSurface.setFallbackColor(Theme.multAlpha(backgroundColor, igramDark() ? 0.80f : 0.92f));
+        igramSurface.setDimColor(dimEnabled && !dimCustom ? androidx.core.graphics.ColorUtils.setAlphaComponent(0xFF000000, (int) (0xFF * dimAlpha)) : 0);
+    }
+
     private void releaseBlurSnapshot() {
+        if (igramSurface != null) {
+            igramSurface.releaseSnapshot();
+            igramSurface = null;
+        }
         if (blurSource != null) {
             final Bitmap bitmap = blurSource.getBitmap();
             blurSource.setBitmap(null);
