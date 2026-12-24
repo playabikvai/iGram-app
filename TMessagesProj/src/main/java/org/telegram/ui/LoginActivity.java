@@ -378,6 +378,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private Runnable keyboardHideCallback;
 
     private ImageView backButtonView;
+    // iGram: iOS login - close/back glass circle, Continue capsule on the phone page (floating button hidden there)
+    private BackDrawable igBackDrawable;
+    private IGContinueButton igContinueButton;
+    private boolean igHideFab;
     private RadialProgressView radialProgressView;
 
     private ImageView proxyButtonView;
@@ -779,6 +783,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         backButtonView = new ImageView(context);
         BackDrawable backDrawable = new BackDrawable(false);
         backDrawable.setShowStick(!CherrygramAppearanceConfig.INSTANCE.getCenterTitle());
+        igBackDrawable = backDrawable;
         backButtonView.setImageDrawable(backDrawable);
         backButtonView.setOnClickListener(v -> {
             if (onBackPressed(true)) {
@@ -786,9 +791,20 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             }
         });
         backButtonView.setContentDescription(getString(R.string.AccDescrGoBack));
-        int padding = AndroidUtilities.dp(4);
+        // iGram: iOS round glass button (44dp circle, light shadow); X on the phone page, chevron elsewhere
+        int padding = AndroidUtilities.dp(10);
         backButtonView.setPadding(padding, padding, padding, padding);
-        sizeNotifierFrameLayout.addView(backButtonView, LayoutHelper.createFrame(32, 32, Gravity.LEFT | Gravity.TOP, 16, 16, 0, 0));
+        backButtonView.setBackground(createIGGlassCircle());
+        if (Build.VERSION.SDK_INT >= 21) {
+            backButtonView.setElevation(AndroidUtilities.dp(2));
+            backButtonView.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setOval(0, 0, view.getWidth(), view.getHeight());
+                }
+            });
+        }
+        sizeNotifierFrameLayout.addView(backButtonView, LayoutHelper.createFrame(44, 44, Gravity.LEFT | Gravity.TOP, 16, 12, 0, 0));
 
         if (emailChangeSkipCallback != null && !emailChangeNonSkippable && emailChangeIsSuggestion) {
             emailChangeSkipButton = new TextView(context);
@@ -852,6 +868,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                 setCustomKeyboardVisible(v.hasCustomKeyboard(), false);
 
                 currentDoneType = DONE_TYPE_FLOATING;
+                igHideFab = a == VIEW_PHONE_INPUT; // iGram
+                if (igBackDrawable != null) {
+                    igBackDrawable.setRotation(a == VIEW_PHONE_INPUT ? 1f : 0f, false);
+                }
                 boolean needFloatingButton = a == VIEW_PHONE_INPUT || a == VIEW_REGISTER ||
                         a == VIEW_PASSWORD || a == VIEW_NEW_PASSWORD_STAGE_1 || a == VIEW_NEW_PASSWORD_STAGE_2 ||
                         a == VIEW_ADD_EMAIL;
@@ -1325,8 +1345,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         fragment.showDialog(builder.create());
     }
 
-    private void showDoneButton(boolean show, boolean animated) {
+    private void showDoneButton(boolean showRequested, boolean animated) {
         boolean floating = currentDoneType == 0;
+        final boolean show = showRequested && !(floating && igHideFab); // iGram: the phone page uses the inline Continue capsule
         if (doneButtonVisible[currentDoneType] == show) {
             return;
         }
@@ -1389,6 +1410,91 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
+    /** iGram: iOS round "glass" button background (white/dark translucent circle). */
+    private static Drawable createIGGlassCircle() {
+        android.graphics.drawable.GradientDrawable d = new android.graphics.drawable.GradientDrawable();
+        d.setShape(android.graphics.drawable.GradientDrawable.OVAL);
+        boolean dark = Theme.isCurrentThemeDark();
+        d.setColor(dark ? 0xE02C2C2E : 0xF2FFFFFF);
+        d.setStroke(Math.max(1, AndroidUtilities.dp(0.5f)), dark ? 0x26FFFFFF : 0x14000000);
+        return d;
+    }
+
+    /** iGram: Continue capsule action, same as the floating button. */
+    private void onIGContinuePressed() {
+        if (igContinueButton != null && igContinueButton.loading) {
+            if (getParentActivity() == null) {
+                return;
+            }
+            AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity());
+            builder.setTitle(getString("StopLoadingTitle", R.string.StopLoadingTitle));
+            builder.setMessage(getString("StopLoading", R.string.StopLoading));
+            builder.setPositiveButton(getString("WaitMore", R.string.WaitMore), null);
+            builder.setNegativeButton(getString("Stop", R.string.Stop), (dialogInterface, i) -> {
+                views[currentViewNum].onCancelPressed();
+                needHideProgress(true);
+            });
+            showDialog(builder.create());
+            return;
+        }
+        views[currentViewNum].onNextPressed(null);
+    }
+
+    /**
+     * iGram: iOS AuthorizationUI "Continue" button: full-width capsule, 50dp high, radius 25.
+     * Grey with grey text while the number is empty, accent with white text once it can be pressed.
+     */
+    private static class IGContinueButton extends FrameLayout {
+        private final TextView textView;
+        private final RadialProgressView progressView;
+        private final android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+        boolean loading;
+        private boolean active;
+
+        IGContinueButton(Context context) {
+            super(context);
+            bg.setCornerRadius(AndroidUtilities.dp(25));
+            setBackground(bg);
+            textView = new TextView(context);
+            textView.setText(getString(R.string.Continue));
+            textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+            textView.setTypeface(AndroidUtilities.bold());
+            textView.setGravity(Gravity.CENTER);
+            addView(textView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+            progressView = new RadialProgressView(context);
+            progressView.setSize(AndroidUtilities.dp(22));
+            progressView.setVisibility(GONE);
+            addView(progressView, LayoutHelper.createFrame(28, 28, Gravity.CENTER));
+            updateColors();
+        }
+
+        void setActive(boolean active) {
+            if (this.active == active) return;
+            this.active = active;
+            updateColors();
+        }
+
+        void setLoading(boolean loading) {
+            if (this.loading == loading) return;
+            this.loading = loading;
+            textView.animate().alpha(loading ? 0f : 1f).setDuration(150).start();
+            progressView.setVisibility(loading ? VISIBLE : GONE);
+        }
+
+        void updateColors() {
+            boolean dark = Theme.isCurrentThemeDark();
+            if (active) {
+                bg.setColor(Theme.getColor(Theme.key_featuredStickers_addButton));
+                textView.setTextColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
+                progressView.setProgressColor(Theme.getColor(Theme.key_featuredStickers_buttonText));
+            } else {
+                bg.setColor(dark ? 0xFF2C2C2E : 0xFFEFEFF0);
+                textView.setTextColor(dark ? 0xFF8E8E93 : 0xFF8A8A8E);
+                progressView.setProgressColor(dark ? 0xFF8E8E93 : 0xFF8A8A8E);
+            }
+        }
+    }
+
     private void onDoneButtonPressed() {
         if (!doneButtonVisible[currentDoneType]) {
             return;
@@ -1416,6 +1522,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     private void showEditDoneProgress(boolean show, boolean animated, boolean fromCallback) {
+        if (Looper.myLooper() == Looper.getMainLooper() && igContinueButton != null) {
+            igContinueButton.setLoading(show && igHideFab); // iGram
+        }
         if (animated && doneProgressVisible[currentDoneType] == show && !fromCallback) {
             return;
         }
@@ -1547,6 +1656,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     }
 
     public void setPage(@ViewNumber int page, boolean animated, Bundle params, boolean back) {
+        igHideFab = page == VIEW_PHONE_INPUT; // iGram
+        if (igBackDrawable != null) {
+            igBackDrawable.setRotation(page == VIEW_PHONE_INPUT ? 1f : 0f, animated);
+        }
         boolean needFloatingButton = page == VIEW_PHONE_INPUT || page == VIEW_REGISTER || page == VIEW_PASSWORD ||
                 page == VIEW_NEW_PASSWORD_STAGE_1 || page == VIEW_NEW_PASSWORD_STAGE_2 || page == VIEW_ADD_EMAIL || page == VIEW_CODE_PHRASE || page == VIEW_CODE_WORD;
         if (page == currentViewNum) {
@@ -2024,6 +2137,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         private int chevronRightFilterColor, chevronRightSelectorColor;
         private CheckBoxCell syncContactsBox;
         private CheckBoxCell testBackendCheckBox;
+        // iGram: iOS login (Telegram iOS AuthorizationSequencePhoneEntry) pieces
+        private ImageView igPhoneEmojiView;
+        private org.telegram.ui.Cells.TextCheckCell igSyncContactsCell;
 
         @CountryState
         private int countryState = COUNTRY_STATE_NOT_SET_OR_VALID;
@@ -2075,10 +2191,24 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             setOrientation(VERTICAL);
             setGravity(Gravity.CENTER);
 
+            // iGram: iOS login header: big telephone emoji above the title
+            igPhoneEmojiView = new ImageView(context);
+            igPhoneEmojiView.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            Drawable igPhoneEmoji = Emoji.getEmojiBigDrawable("\u260E\uFE0F");
+            if (igPhoneEmoji == null) {
+                igPhoneEmoji = Emoji.getEmojiBigDrawable("\u260E");
+            }
+            if (igPhoneEmoji != null && !AndroidUtilities.isSmallScreen()) {
+                igPhoneEmojiView.setImageDrawable(igPhoneEmoji);
+            } else {
+                igPhoneEmojiView.setVisibility(GONE);
+            }
+            addView(igPhoneEmojiView, LayoutHelper.createLinear(96, 96, Gravity.CENTER_HORIZONTAL, 0, 0, 0, 14));
+
             titleView = new TextView(context);
-            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 26); // iGram: iOS large login title
+            titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28); // iGram: iOS AuthorizationUI title 28
             titleView.setTypeface(AndroidUtilities.bold());
-            titleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneNewNumber : R.string.YourNumber));
+            titleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneNewNumber : R.string.IG_LoginYourPhone));
             titleView.setGravity(Gravity.CENTER);
             titleView.setLineSpacing(dp(2), 1.0f);
             addView(titleView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 0, 32, 0));
@@ -2105,18 +2235,25 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             });
 
             subtitleView = new LinkSpanDrawable.LinksTextView(context);
-            subtitleView.setText(getString(activityMode == MODE_CHANGE_PHONE_NUMBER ? R.string.ChangePhoneHelp : R.string.StartText));
-            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15); // iGram: iOS 15pt subtitle
+            if (activityMode == MODE_CHANGE_PHONE_NUMBER) {
+                subtitleView.setText(getString(R.string.ChangePhoneHelp));
+            } else if (passkeysSupported()) {
+                // iGram: "Enter your phone number or log in using Passkey >" (passkey link moved here from the bottom button)
+                subtitleView.setText(AndroidUtilities.replaceArrows(AndroidUtilities.replaceSingleTag(getString(R.string.IG_LoginEnterPhonePasskey), () -> requestPasskey(true, true)), true, dp(2), dp(1)));
+            } else {
+                subtitleView.setText(getString(R.string.IG_LoginEnterPhone));
+            }
+            subtitleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17); // iGram: iOS AuthorizationUI text 17
             subtitleView.setGravity(Gravity.CENTER);
             subtitleView.setLineSpacing(dp(2), 1.0f);
-            addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 8, 32, 0));
+            addView(subtitleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL, 32, 10, 32, 0));
 
             countryButton = new TextViewSwitcher(context);
             countryButton.setFactory(() -> {
                 TextView tv = new TextView(context);
                 tv.setPadding(dp(16), dp(12), dp(16), dp(12));
-                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
-                ThemeBind.textColor(tv, Theme.key_windowBackgroundWhiteBlackText);
+                tv.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20); // iGram: iOS field 20, accent-coloured country
+                ThemeBind.textColor(tv, Theme.key_windowBackgroundWhiteBlueText4);
                 ThemeBind.hintTextColor(tv, Theme.key_windowBackgroundWhiteHintText);
                 tv.setMaxLines(1);
                 tv.setSingleLine(true);
@@ -2138,14 +2275,25 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             countryButtonLinearLayout.addView(countryButton, LayoutHelper.createLinear(0, LayoutHelper.WRAP_CONTENT, 1f, 0, 0, 0, 0));
             countryButtonLinearLayout.addView(chevronRight, LayoutHelper.createLinearRelatively(24, 24, 0, 0, 0, 14, 0));
 
-            countryOutlineView = new OutlineTextContainerView(context);
+            countryOutlineView = new OutlineTextContainerView(context) {
+                // iGram: iOS inset row instead of the Material outlined box: hairlines above and below
+                private final Paint igLinePaint = new Paint();
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    igLinePaint.setColor(Theme.getColor(Theme.key_divider));
+                    float h = Math.max(1, AndroidUtilities.dp(0.33f));
+                    canvas.drawRect(0, 0, getWidth(), h, igLinePaint);
+                    canvas.drawRect(0, getHeight() - h, getWidth(), getHeight(), igLinePaint);
+                }
+            };
+            countryOutlineView.setWillNotDraw(false);
             countryOutlineView.setText(getString(R.string.Country));
             countryOutlineView.addView(countryButtonLinearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP, 0, 0, 0, 0));
             countryOutlineView.setForceUseCenter(true);
             countryOutlineView.setFocusable(true);
             countryOutlineView.setContentDescription(getString(R.string.Country));
             countryOutlineView.setOnFocusChangeListener((v, hasFocus) -> countryOutlineView.animateSelection(hasFocus ? 1 : 0));
-            addView(countryOutlineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58, 16, 24, 16, 14));
+            addView(countryOutlineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 54, 16, 28, 16, 0));
             countryOutlineView.setOnClickListener(view -> {
                 CountrySelectActivity fragment = new CountrySelectActivity(true, countriesArray);
                 fragment.setCountrySelectActivityDelegate((country) -> {
@@ -2160,14 +2308,24 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             LinearLayout linearLayout = new LinearLayout(context);
             linearLayout.setOrientation(HORIZONTAL);
 
-            phoneOutlineView = new OutlineTextContainerView(context);
+            phoneOutlineView = new OutlineTextContainerView(context) {
+                // iGram: iOS inset row (code | number) with a hairline below
+                private final Paint igLinePaint = new Paint();
+                @Override
+                protected void onDraw(Canvas canvas) {
+                    igLinePaint.setColor(Theme.getColor(Theme.key_divider));
+                    float h = Math.max(1, AndroidUtilities.dp(0.33f));
+                    canvas.drawRect(0, getHeight() - h, getWidth(), getHeight(), igLinePaint);
+                }
+            };
+            phoneOutlineView.setWillNotDraw(false);
             phoneOutlineView.addView(linearLayout, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, Gravity.CENTER_VERTICAL, 16, 8, 16, 8));
             phoneOutlineView.setText(getString(R.string.PhoneNumber));
-            addView(phoneOutlineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 58, 16, 8, 16, 8));
+            addView(phoneOutlineView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 54, 16, 0, 16, 8));
 
             plusTextView = new TextView(context);
             plusTextView.setText("+");
-            plusTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            plusTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20); // iGram: iOS field 20
             plusTextView.setFocusable(false);
             linearLayout.addView(plusTextView, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT));
 
@@ -2186,7 +2344,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             codeField.setCursorSize(AndroidUtilities.dp(20));
             codeField.setCursorWidth(1.5f);
             codeField.setPadding(AndroidUtilities.dp(10), 0, 0, 0);
-            codeField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            codeField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20); // iGram: iOS field 20
             codeField.setMaxLines(1);
             codeField.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
             codeField.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -2194,7 +2352,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 //            codeField.setLineColors(getThemedColor(Theme.key_windowBackgroundWhiteInputField), getThemedColor(Theme.key_windowBackgroundWhiteInputFieldActivated), getThemedColor(Theme.key_text_RedRegular));
             codeField.setShowSoftInputOnFocus(!(hasCustomKeyboard() && !isCustomKeyboardForceDisabled()));
             codeField.setContentDescription(getString(R.string.LoginAccessibilityCountryCode));
-            linearLayout.addView(codeField, LayoutHelper.createLinear(55, 36, -9, 0, 0, 0));
+            linearLayout.addView(codeField, LayoutHelper.createLinear(64, 36, -9, 0, 0, 0));
             codeField.addTextChangedListener(new TextWatcher() {
                 @Override
                 public void beforeTextChanged(CharSequence charSequence, int i, int i2, int i3) {
@@ -2379,7 +2537,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             phoneField.setPadding(0, 0, 0, 0);
             phoneField.setCursorSize(AndroidUtilities.dp(20));
             phoneField.setCursorWidth(1.5f);
-            phoneField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
+            phoneField.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 20); // iGram: iOS field 20
             phoneField.setMaxLines(1);
             phoneField.setGravity(Gravity.LEFT | Gravity.CENTER_VERTICAL);
             phoneField.setImeOptions(EditorInfo.IME_ACTION_NEXT | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
@@ -2497,6 +2655,9 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     phoneField.onTextChange();
                     invalidateCountryHint();
                     ignoreOnPhoneChange = false;
+                    if (igContinueButton != null) {
+                        igContinueButton.setActive(phoneField.length() > 0);
+                    }
                 }
             });
             phoneField.setOnEditorActionListener((textView, i, keyEvent) -> {
@@ -2528,17 +2689,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             SpannableStringBuilder sb = new SpannableStringBuilder();
             sb.append("+ ");
-            sb.setSpan(new ColoredImageSpan(ContextCompat.getDrawable(getContext(), passkeysSupported() ? R.drawable.passkey_login_bold_solar : R.drawable.shield_network_filled_solar)), 0, 1, 0);
-            sb.append(getString(passkeysSupported() ? R.string.PasskeyUnknown : R.string.Proxy));
+            sb.setSpan(new ColoredImageSpan(ContextCompat.getDrawable(getContext(), R.drawable.shield_network_filled_solar)), 0, 1, 0);
+            sb.append(getString(R.string.Proxy));
             proxyButton.setRound();
             proxyButton.setText(sb, false);
-            proxyButton.setOnClickListener(v -> {
-                if (passkeysSupported()) {
-                    requestPasskey(true, true);
-                } else {
-                    presentFragment(new ProxyListActivity());
-                }
-            });
+            // iGram: passkey login is the subtitle link now (iOS); this button is always Proxy
+            proxyButton.setOnClickListener(v -> presentFragment(new ProxyListActivity()));
             buttonsBox.addView(proxyButton);
 
             ButtonWithCounterView qrButton = new ButtonWithCounterView(context, getResourceProvider()) {
@@ -2568,17 +2724,17 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
 
             int bottomMargin = 72;
             if (/*newAccount && */activityMode == MODE_LOGIN) {
-                syncContactsBox = new CheckBoxCell(context, 2);
-                syncContactsBox.setText(getString("SyncContacts", R.string.SyncContacts), "", syncContacts, false);
-                addView(syncContactsBox, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT, Gravity.LEFT | Gravity.TOP, 16, 0, 16 + (LocaleController.isRTL && AndroidUtilities.isSmallScreen() ? 56 : 0), 0));
+                // iGram: iOS "Sync Contacts" row with a switch instead of the Material checkbox
+                igSyncContactsCell = new org.telegram.ui.Cells.TextCheckCell(context, 16);
+                igSyncContactsCell.setTextAndCheck(getString("SyncContacts", R.string.SyncContacts), syncContacts, false);
+                addView(igSyncContactsCell, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, 0, 6, 0, 0));
                 bottomMargin -= 24;
-                syncContactsBox.setOnClickListener(v -> {
+                igSyncContactsCell.setOnClickListener(v -> {
                     if (getParentActivity() == null) {
                         return;
                     }
-                    CheckBoxCell cell = (CheckBoxCell) v;
                     syncContacts = !syncContacts;
-                    cell.setChecked(syncContacts, true);
+                    igSyncContactsCell.setChecked(syncContacts);
                     if (syncContacts) {
                         BulletinFactory.of(slideViewsContainer, null).createSimpleBulletin(R.raw.contacts_sync_on, getString("SyncContactsOn", R.string.SyncContactsOn)).show();
                     } else {
@@ -2586,6 +2742,11 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
                     }
                 });
             }
+
+            // iGram: full-width iOS "Continue" capsule (50dp, radius 25) replaces the floating arrow button on this page
+            igContinueButton = new IGContinueButton(context);
+            igContinueButton.setOnClickListener(v -> onIGContinuePressed());
+            addView(igContinueButton, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, 50, 16, 16, 16, 0));
 
             /** Cherrygram start */
             if (activityMode == MODE_LOGIN) {
@@ -3520,6 +3681,12 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             fillNumber();
             if (syncContactsBox != null) {
                 syncContactsBox.setChecked(syncContacts, false);
+            }
+            if (igSyncContactsCell != null) {
+                igSyncContactsCell.setChecked(syncContacts);
+            }
+            if (igContinueButton != null && phoneField != null) {
+                igContinueButton.setActive(phoneField.length() > 0);
             }
             updatePrivacyBoxState();
             AndroidUtilities.runOnUIThread(() -> {
@@ -9138,7 +9305,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         fragmentView.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
         backButtonFilterColor = applyColorFilter(backButtonView, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), backButtonFilterColor, PorterDuff.Mode.SRC_ATOP);
-        backButtonSelectorColor = applySelectorBackground(backButtonView, Theme.getColor(Theme.key_listSelector), backButtonSelectorColor, Theme.RIPPLE_MASK_CIRCLE_20DP);
+        backButtonView.setBackground(createIGGlassCircle()); // iGram: iOS glass circle follows the theme
+        if (igContinueButton != null) {
+            igContinueButton.updateColors();
+        }
 
         final int proxyColor = Theme.getColor(Theme.key_windowBackgroundWhiteBlackText);
         if (proxyColor != proxyDrawableColor || proxyDrawable.getColorFilter() == null) {
