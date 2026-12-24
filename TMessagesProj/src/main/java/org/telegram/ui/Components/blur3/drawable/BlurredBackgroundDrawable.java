@@ -28,12 +28,14 @@ import androidx.annotation.RequiresApi;
 import androidx.core.graphics.ColorUtils;
 import androidx.core.math.MathUtils;
 
+import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.utils.RadiiUtils;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.Blur3HashImpl;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
 import org.telegram.ui.Components.blur3.LiquidGlassEffect;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider;
+import org.telegram.ui.Components.liquidum.GlassPress;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProviderThemed;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
 import org.telegram.ui.Components.blur3.utils.NinePatchBuilder;
@@ -812,6 +814,93 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
 
 
 
+    /* iGram: UIKit's interactive glass press (NeoUI's GlassPress) on Liquidum glass that is a view's background: the
+     * view's pressed state and hotspot drive it; the glass swells and stretches toward the finger, its wash lightens it
+     * and its glow brightens it under the finger. Drawn on the frames it moves only. */
+    private GlassPress igPress;
+    private boolean igPressed;
+    private long igPressLastNs;
+    private double igPressClock;
+    private float igHotX = Float.NaN, igHotY = Float.NaN;
+    private final float[] igGlow = new float[4];
+
+    private boolean igPressable() {
+        return renderNodeImpl != null && renderNodeImpl.hasLiquidGlass();
+    }
+
+    @Override
+    public boolean isStateful() {
+        return true;
+    }
+
+    @Override
+    protected boolean onStateChange(@NonNull int[] state) {
+        boolean pressed = false;
+        for (int s : state) {
+            if (s == android.R.attr.state_pressed) {
+                pressed = true;
+                break;
+            }
+        }
+        if (pressed == igPressed) {
+            return false;
+        }
+        igPressed = pressed;
+        if (!igPressable() && igPress == null) {
+            return false;
+        }
+        if (igPress == null) {
+            igPress = new GlassPress();
+        }
+        final RectF body = boundProps.body;
+        final float d = Math.max(AndroidUtilities.density, 0.1f);
+        igPress.setSize(body.width() / d, body.height() / d);
+        if (pressed) {
+            final float x = Float.isNaN(igHotX) ? body.centerX() : igHotX;
+            final float y = Float.isNaN(igHotY) ? body.centerY() : igHotY;
+            igPress.down((x - body.left) / d, (y - body.top) / d);
+        } else {
+            igPress.up();
+        }
+        igPressLastNs = 0;
+        invalidateSelf();
+        return true;
+    }
+
+    @Override
+    public void setHotspot(float x, float y) {
+        super.setHotspot(x, y);
+        igHotX = x;
+        igHotY = y;
+        if (igPress != null && igPress.isPressed()) {
+            final RectF body = boundProps.body;
+            final float d = Math.max(AndroidUtilities.density, 0.1f);
+            igPress.move((x - body.left) / d, (y - body.top) / d);
+            invalidateSelf();
+        }
+    }
+
+    /** Steps the press to now; true while it moves. */
+    private boolean igTickPress() {
+        if (igPress == null) {
+            return false;
+        }
+        final long now = System.nanoTime();
+        final double dt = igPressLastNs == 0 ? 0 : Math.min(0.1, (now - igPressLastNs) / 1e9);
+        igPressLastNs = now;
+        igPressClock += dt;
+        final boolean active = igPress.tick(igPressClock);
+        if (renderNodeImpl instanceof ImplRenderNode) {
+            final float d = Math.max(AndroidUtilities.density, 0.1f);
+            igPress.glowUniform(d, 0, 0, igGlow);
+            ((ImplRenderNode) renderNodeImpl).setPress(igPress.wash(), igGlow[0], igGlow[1], igGlow[2], igGlow[3]);
+        }
+        if (!active) {
+            igPressLastNs = 0;
+        }
+        return active;
+    }
+
     /* Drawing */
 
     @Override
@@ -829,8 +918,27 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             drawn = softwareSource(getUnwrappedSource());
             impl = directImpl(drawn);
         }
+        final boolean liquid = impl == renderNodeImpl && renderNodeImpl != null && renderNodeImpl.hasLiquidGlass();
+        final boolean pressMoving = liquid && igTickPress();
+        final boolean pressTransform = liquid && igPress != null && !igPress.isIdentity();
+        if (pressTransform) {
+            final RectF body = boundProps.body;
+            final float d = AndroidUtilities.density;
+            canvas.save();
+            canvas.translate(igPress.driftX() * d, igPress.driftY() * d);
+            canvas.scale(igPress.scaleX(), igPress.scaleY(), body.centerX(), body.centerY());
+        }
         impl.draw(canvas, drawn);
-        drawRim(canvas, getAlpha() / 255f);
+        if (pressTransform) {
+            canvas.restore();
+        }
+        // iGram: the Liquidum glass lights its own rim (glass.frag): the old nine-patch rim would light it twice
+        if (!liquid) {
+            drawRim(canvas, getAlpha() / 255f);
+        }
+        if (pressMoving) {
+            invalidateSelf();
+        }
     }
 
     private static GlassSource softwareSource(GlassSource source) {
@@ -929,6 +1037,11 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         }
 
         /* The render node implementation's own */
+
+        /** iGram: whether the Liquidum glass draws this glass (it lights its own rim). */
+        boolean hasLiquidGlass() {
+            return false;
+        }
 
         void setClipToOutline(boolean clipToOutline) {
 
@@ -1282,6 +1395,7 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
                 } else {
                     liquidGlassEffect.clearArrow();
                 }
+                liquidGlassEffect.setPress(pressWash, pressGlowX, pressGlowY, pressGlowInv, pressGlowAlpha);
                 liquidGlassEffect.update(
                     body.width(), body.height(),
                     body.left - b.left, body.top - b.top,
@@ -1320,6 +1434,26 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             renderNode.endRecording();
         }
 
+        /** iGram: whether the Liquidum glass (NeoUI's glass.frag) draws this glass. */
+        @Override
+        boolean hasLiquidGlass() {
+            return liquidGlassEffect != null;
+        }
+
+        private float pressWash, pressGlowX, pressGlowY, pressGlowInv, pressGlowAlpha;
+
+        /** iGram: the press's wash and glow (pixels from the body's origin), recorded into the glass on change. */
+        void setPress(float wash, float glowX, float glowY, float glowInv, float glowAlpha) {
+            if (wash != pressWash || glowX != pressGlowX || glowY != pressGlowY || glowInv != pressGlowInv || glowAlpha != pressGlowAlpha) {
+                pressWash = wash;
+                pressGlowX = glowX;
+                pressGlowY = glowY;
+                pressGlowInv = glowInv;
+                pressGlowAlpha = glowAlpha;
+                invalidated = true;
+            }
+        }
+
         @Override
         void draw(Canvas canvas, GlassSource source) {
             if (!renderNode.hasDisplayList() || invalidated) {
@@ -1327,12 +1461,23 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
             }
 
             final int color = Theme.multAlpha(shadowColor, renderNode.getAlpha() * shadowAlpha);
-            if (Color.alpha(color) != 0) {
+            if (liquidGlassEffect != null && Color.alpha(shadowColor) != 0) {
+                // iGram: NeoUI's glass shadow (glass_render.dart, appearance.dart): 8pt down, sigma 16.4pt, its strength
+                // by the glass's height, 0.5 light and 0.4 dark up to 48pt (light over a 0.3 black fill)
+                final RectF body = boundProps.body;
+                final float h = Math.min(body.width(), body.height()) / Math.max(AndroidUtilities.density, 0.1f);
+                final float t = Math.max(0, Math.min(112, h - 48)) / 2240f;
+                final boolean dark = Theme.isCurrentThemeDark();
+                final float strength = dark ? (0.4f - 3 * t) * 0.093f : (0.5f - 5 * t) * (0.093f + 0.966f * 0.3f);
+                final float sigma = dpf2(16.4f);
+                paintShadow.setShadowLayer(Math.max(1f, (sigma - 0.5f) / 0.57735f), 0, dpf2(8), Theme.multAlpha(0xFF000000, strength * renderNode.getAlpha() * shadowAlpha));
+                boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
+            } else if (Color.alpha(color) != 0) {
                 paintShadow.setShadowLayer(shadowLayerRadius, shadowLayerDx, shadowLayerDy, color);
                 boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
             }
             final int outlineShadow = Theme.multAlpha(outlineShadowColor, renderNode.getAlpha() * shadowAlpha);
-            if (Color.alpha(outlineShadow) != 0) {
+            if (Color.alpha(outlineShadow) != 0 && liquidGlassEffect == null) {
                 paintShadow.setShadowLayer(OUTLINE_SHADOW_RADIUS, 0, 0, outlineShadow);
                 boundProps.drawShadows(canvas, paintShadow, inAppKeyboardOptimization);
             }

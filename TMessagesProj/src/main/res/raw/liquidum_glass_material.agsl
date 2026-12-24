@@ -1,0 +1,244 @@
+// iGram Liquidum port: glass_material.glsl and the shared parts of glass.frag of NeoUI's glass engine
+// (packages/flutter/neoui/shaders, adapted from Liquidum 1.1.0, https://github.com/mohamedalsamrai/liquidum,
+// Copyright (c) 2026 Mohammed AL-Samarraie, MIT License), line by line in AGSL. Prepended to
+// liquid_glass_shader.agsl and liquid_glass_arrow_shader.agsl by LiquidGlassEffect.
+//
+// The node's content (img) is the frosted backdrop under the glass (the blur pipeline draws the heavy blur);
+// pixels are the node's pixels, lengths in points are scaled by k (pass.x), the pixels per point.
+
+uniform shader img;
+
+uniform float2 center;   // the shape's center (pixels)
+uniform float2 size;     // its half size (pixels)
+uniform float4 radius;   // corner radii (pixels): right-bottom, right-top, left-bottom, left-top
+uniform float4 gpass;     // pixels per point, ovalization, system dark (0/1), fixed face (large glass: 1)
+uniform float4 goptics;   // inner refraction and its height (points), refraction (0 to 1), face chroma gain
+uniform float4 gmore;     // press wash, bleed opacity, increase contrast (0/1), reduce transparency (0/1)
+uniform float4 gglow;     // fingertip glow: center.xy, 1 / (2 variance) (pixels), peak alpha
+uniform float4 tintLightBright; // tint over white glass (.rgb) with its alpha, light appearance
+uniform float4 tintLightDark;   // over black glass (.rgb), .w: painted
+uniform float4 tintDarkBright;  // the same, dark appearance
+uniform float4 tintDarkDark;
+
+const float3 kLuma = float3(0.2126, 0.7152, 0.0722);
+// The glass filter's SDR holding tone.
+const float kGlassTone = 0.97;
+// The rim: a key light from up-left and a fill from down-right at equal amounts light a 1pt band inside the edge.
+const float2 kLight = float2(0.70710678, 0.70710678);
+const float kRimHeight = 1.0;
+// The rim's curvature, as the bar's platter's.
+const float kRimCurvature = 0.7;
+// The frost lies within the glass by this many pixels.
+const float kFrostInset = 2.0;
+// UIKit takes its shapes' outward direction from a rounder box than the shape: corners 5/3 as large.
+const float kGradientRound = 1.6666667;
+
+// ---- Geometry.
+
+// The corner radius on p's side of the box about c (Telegram's corners may differ).
+float cornerAt(float2 p, float2 c, float4 r) {
+  float2 rr = (p.x > c.x) ? r.xy : r.zw;
+  return (p.y > c.y) ? rr.x : rr.y;
+}
+
+// Signed distance to the box of half size s.zw about s.xy, its corners of radius r.
+float roundBox(float2 p, float4 s, float r) {
+  float2 q = abs(p - s.xy) - s.zw + r;
+  return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
+}
+
+// Apple's continuous corners (cornerCurve = .continuous), as an inset of the outline from roundBox's circular corners.
+float continuousInset(float2 p, float4 s, float r) {
+  if (r <= 0.0) {
+    return 0.0;
+  }
+  float2 v = abs(p - s.xy) - (s.zw - r);
+  float2 room = clamp(2.0 * (s.zw - r) / (1.057 * r), 0.0, 1.0);
+  float inset = 0.0;
+  if (v.y > 0.0) {
+    if (v.x < 0.0) {
+      float u = min(-v.x / r / 0.52, 1.0);
+      inset += room.x * 0.0128 * (1.0 - u) * (1.0 - u);
+    } else {
+      float phi = atan(v.x, v.y);
+      float w = max(1.0 - phi / 0.55, 0.0);
+      inset += room.x * 0.0128 * w * w * (1.0 + 10.3 * phi);
+    }
+  }
+  if (v.x > 0.0) {
+    if (v.y < 0.0) {
+      float u = min(-v.y / r / 0.52, 1.0);
+      inset += room.y * 0.0128 * (1.0 - u) * (1.0 - u);
+    } else {
+      float phi = atan(v.y, v.x);
+      float w = max(1.0 - phi / 0.55, 0.0);
+      inset += room.y * 0.0128 * w * w * (1.0 + 10.3 * phi);
+    }
+  }
+  return inset * r;
+}
+
+float continuousBox(float2 p, float4 s, float r) {
+  return roundBox(p, s, r) + continuousInset(p, s, r);
+}
+
+// Outward direction of the box's distance, blended by oval toward the direction of the point in the box's
+// normalized coordinates: the ovalization of UIKit's glass shapes.
+float2 roundOutward(float2 p, float4 s, float r, float oval) {
+  float2 d = p - s.xy;
+  float2 h = s.zw;
+  float2 q = abs(d) - h + r;
+  float2 g;
+  if (q.x > 0.0 && q.y > 0.0) {
+    g = normalize(q);
+  } else {
+    g = q.x > q.y ? float2(1.0, 0.0) : float2(0.0, 1.0);
+  }
+  g *= float2(d.x < 0.0 ? -1.0 : 1.0, d.y < 0.0 ? -1.0 : 1.0);
+  float2 o = d / h;
+  o = length(o) > 0.0 ? normalize(o) : g;
+  float2 n = mix(g, o, oval);
+  return length(n) > 0.0 ? normalize(n) : g;
+}
+
+// UIKit's glass displacement profile: the sag of a circular arc, 1 at the edge, 0 at height in.
+float sag(float depth, float height) {
+  float u = clamp(1.0 - depth / height, 0.0, 1.0);
+  return 1.0 - sqrt(1.0 - u * u);
+}
+
+// ---- Sampling.
+
+// What lies under a transparent node (the lens over a tab bar whose platter is not in its content): premultiplied
+// content over it. Zero for the glass, whose frost is opaque.
+uniform float4 underlay;
+
+float3 capture(float2 p) {
+  half4 c = img.eval(p);
+  return float3(c.rgb) + (1.0 - float(c.a)) * underlay.rgb;
+}
+
+// The capture at p, between its four nearest pixels.
+float3 filtered(float2 p) {
+  float2 q = p - 0.5;
+  float2 i = floor(q);
+  float2 f = q - i;
+  float2 c = i + 0.5;
+  return mix(mix(capture(c), capture(c + float2(1.0, 0.0)), f.x),
+             mix(capture(c + float2(0.0, 1.0)), capture(c + float2(1.0, 1.0)), f.x), f.y);
+}
+
+// ---- Color.
+
+float3 vibrant(float3 c, float3 m) {
+  float l = dot(c, kLuma);
+  return clamp(m.x * (c - l) + m.y * l + m.z, 0.0, 1.0);
+}
+
+// The glass's face over its frosted backdrop c: the luma mapped from the black point face.x to the white point face.y,
+// the chroma kept at chroma, and a fill of gray face.w mixed in at face.z, under the holding tone.
+float3 glassFace(float3 c, float4 face, float chroma) {
+  float l = dot(c, kLuma);
+  float3 f = face.x + (face.y - face.x) * l + (c - l) * chroma;
+  return clamp(kGlassTone * mix(f, float3(face.w), face.z), 0.0, 1.0);
+}
+
+// UIKit's tinted glass: a color matrix over the glass c taking its luma to a color between the tint over black glass
+// and over white glass, mixed in at the tint's alpha. A painted one is its color over c, at its alpha.
+float3 tint(float3 c, float4 bright, float4 dark) {
+  if (bright.a <= 0.0) {
+    return c;
+  }
+  if (dark.w > 0.5) {
+    return mix(c, bright.rgb, bright.a);
+  }
+  float l = dot(c, kLuma);
+  return mix(c, clamp(dark.rgb + (bright.rgb - dark.rgb) * l, 0.0, 1.0), bright.a);
+}
+
+// ---- Lighting.
+
+float3 rimLight(float3 c, float depth, float2 n, float k, float curvature, float3 rimM, float amount) {
+  float u = min(depth / kRimHeight, 1.0);
+  float alpha = abs(dot(n, kLight)) * (1.0 - curvature * u);
+  alpha *= clamp((kRimHeight - depth) * k * 2.0 + 0.5, 0.0, 1.0);
+  return mix(c, vibrant(c, rimM), alpha * amount);
+}
+
+// The press wash over color c, which UIKit clips to white.
+float3 wash(float3 c, float amount) {
+  float l = dot(c, kLuma);
+  return clamp(c + amount * (0.2 * (c - l) + 0.05), 0.0, 1.0);
+}
+
+// UIKit's fingertip glow: what is under it, 2.727 times itself less 0.909 times its luma, by the glow's alpha.
+float3 glowLight(float3 c, float alpha) {
+  float3 lit = clamp(2.7273 * c - 0.9091 * dot(c, kLuma), 0.0, 1.0);
+  return mix(c, lit, alpha);
+}
+
+// ---- Appearance (engine/tab_bar/appearance.dart).
+
+// The backdrop's mean luma around the glass: UIKit reads it about every frame; here from nine points of the frost.
+float backdropLuma() {
+  float l = 0.0;
+  for (int i = 0; i < 3; i++) {
+    for (int j = 0; j < 3; j++) {
+      float2 o = float2(float(i) - 1.0, float(j) - 1.0) * 0.66;
+      l += dot(capture(center + o * size), kLuma);
+    }
+  }
+  return l / 9.0;
+}
+
+// Whether the glass is in its dark appearance, and its face (black, white, fill alpha, fill gray) and rim matrix.
+// UIKit turns its glass dark below 0.210 and light above 0.492 with the system light, below 0.584 and above 0.867
+// with it dark (here without hysteresis: between the two the system's appearance holds).
+bool appearance(out float4 face, out float3 rimMatrix) {
+  bool systemDark = gpass.z > 0.5;
+  bool dark = systemDark;
+  bool contrastFill = false;
+  if (gpass.w > 0.5) {
+    // Large glass's fixed inputs.
+    face = dark ? float4(0.2, 0.6, 0.4, 0.0) : float4(0.5, 1.03, 0.4, 1.0);
+  } else {
+    float l = backdropLuma();
+    if (systemDark) {
+      if (l > 0.867) dark = false;
+    } else {
+      if (l < 0.210) dark = true;
+    }
+    float s = floor(l * 32.0 + 0.5) / 32.0;
+    float black = clamp(1.032 * s - 0.15, 0.1, 0.85);
+    float white = clamp(1.032 * s - 0.15 + 0.6, 0.0, dark ? 0.9 : 1.03);
+    float fill = dark ? clamp(0.25 + 0.367 * s, 0.25, 0.5) : clamp(0.75 - 0.517 * s, 0.25, 0.6);
+    bool reduce = gmore.w > 0.5 && !dark;
+    if (reduce) {
+      black = 0.9;
+      white = 0.9;
+    }
+    if ((gmore.z > 0.5 || gmore.w > 0.5) && !dark) {
+      fill = 1.0 - 0.2 * (1.0 - fill);
+    }
+    face = float4(black, white, fill, dark ? 0.0 : 1.0);
+  }
+  rimMatrix = dark ? float3(3.0, 1.35, 0.15) : float3(1.5, 0.1, 0.9);
+  return dark;
+}
+
+// Large glass's bleed: a color matrix taking the glass's color to the bleed's, light and dark (glass_render.dart).
+float3 bleed(float3 c, bool dark) {
+  float4 b = float4(c, 1.0);
+  float luma = dot(c, kLuma);
+  float3 v;
+  if (dark) {
+    v = float3(dot(float4(1.077, 1.074, 0.182, -0.195), b),
+               dot(float4(0.380, 1.783, 0.187, -0.199), b),
+               dot(float4(0.373, 1.080, 0.876, -0.197), b)) - 2.072 * luma * luma;
+    return clamp(v, 0.0, 1.0);
+  }
+  v = float3(dot(float4(0.586, 0.423, 0.100, -0.030), b),
+             dot(float4(0.146, 0.748, 0.092, 0.054), b),
+             dot(float4(0.143, 0.394, 0.540, -0.008), b));
+  return clamp(v, 0.0, 0.948);
+}
