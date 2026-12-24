@@ -2267,7 +2267,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             countryButton.setInAnimation(anim);
 
             chevronRight = new ImageView(context);
-            chevronRight.setImageResource(R.drawable.msg_inputarrow);
+            chevronRight.setImageResource(R.drawable.ios_chevronright); // iGram: iOS kit chevron (no SF Symbols)
 
             LinearLayout countryButtonLinearLayout = new LinearLayout(context);
             countryButtonLinearLayout.setOrientation(HORIZONTAL);

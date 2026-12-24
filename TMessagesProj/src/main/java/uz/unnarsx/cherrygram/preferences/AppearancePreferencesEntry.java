@@ -243,6 +243,9 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
             configStringKeys.add(getString(R.string.AP_IconReplacement_Solar));
             configValues.add(CherrygramAppearanceConfig.ICON_REPLACE_SOLAR);
 
+            configStringKeys.add(getString(R.string.IG_IconReplacement_iOS));
+            configValues.add(CherrygramAppearanceConfig.ICON_REPLACE_IOS);
+
             PopupHelper.show(configStringKeys, getString(R.string.AP_IconReplacements), configValues.indexOf(CherrygramAppearanceConfig.INSTANCE.getIconReplacement()), getContext(), i -> {
                 CherrygramAppearanceConfig.INSTANCE.setIconReplacement(configValues.get(i));
                 SettingsHelper.updateButtonValue(view, getIconPackValueText());
@@ -334,6 +337,7 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
     private String getIconPackValueText()  {
         return switch (CherrygramAppearanceConfig.INSTANCE.getIconReplacement()) {
             case CherrygramAppearanceConfig.ICON_REPLACE_SOLAR -> getString(R.string.AP_IconReplacement_Solar);
+            case CherrygramAppearanceConfig.ICON_REPLACE_IOS -> getString(R.string.IG_IconReplacement_iOS);
             default -> getString(R.string.Default);
         };
     }

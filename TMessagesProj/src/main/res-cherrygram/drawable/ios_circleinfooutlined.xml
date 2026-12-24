@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iGram iOS icon from Telegram iOS UI Kit by Nursey (CC BY 4.0): circleinfooutlined.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="27"
+    android:viewportHeight="27">
+    <group android:translateX="-1124.5" android:translateY="-20.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M1139.25 28.75C1139.25 29.4404 1138.69 30 1138 30C1137.31 30 1136.75 29.4404 1136.75 28.75C1136.75 28.0597 1137.31 27.5 1138 27.5C1138.69 27.5 1139.25 28.0597 1139.25 28.75ZM1135.17 32.5C1135.17 32.0388 1135.54 31.665 1136 31.665H1138.25C1138.71 31.665 1139.09 32.0388 1139.09 32.5V38.665H1140.5C1140.96 38.665 1141.34 39.0388 1141.34 39.5C1141.34 39.9612 1140.96 40.335 1140.5 40.335H1136C1135.54 40.335 1135.17 39.9612 1135.17 39.5C1135.17 39.0388 1135.54 38.665 1136 38.665H1137.42V33.335H1136C1135.54 33.335 1135.17 32.9612 1135.17 32.5Z"/>
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M1138 23C1144.08 23 1149 27.9249 1149 34C1149 34.1331 1148.99 34.2655 1148.99 34.3975C1149 34.4306 1149 34.4648 1149 34.5C1149 34.5459 1148.99 34.5896 1148.98 34.6318C1148.65 40.4129 1143.86 45 1138 45C1131.92 45 1127 40.0751 1127 34C1127 27.9249 1131.92 23 1138 23ZM1138 24.5C1132.75 24.5 1128.5 28.7533 1128.5 34C1128.5 39.2467 1132.75 43.5 1138 43.5C1143.25 43.5 1147.5 39.2467 1147.5 34C1147.5 28.7533 1143.25 24.5 1138 24.5Z"/>
+    </group>
+</vector>

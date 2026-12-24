@@ -23,4 +23,5 @@
     <string name="IG_LoginEnterPhone">Enter your phone number</string>
     <string name="IG_LoginEnterPhonePasskey">Enter your phone number\nor **log in using Passkey >**</string>
     <string name="IG_About_UIKitCredit">Telegram iOS UI Kit by Nursey (CC BY 4.0)</string>
+    <string name="IG_IconReplacement_iOS">iOS</string>
 </resources>

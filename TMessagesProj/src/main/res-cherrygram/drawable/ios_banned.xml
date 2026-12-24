@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iGram iOS icon from Telegram iOS UI Kit by Nursey (CC BY 4.0): banned.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="27"
+    android:viewportHeight="27">
+    <group android:translateX="-308.5" android:translateY="-1124.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M326.115 1144.59L315.413 1133.89C314.665 1135.08 314.235 1136.49 314.235 1138C314.235 1142.29 317.713 1145.76 322 1145.76C323.511 1145.76 324.922 1145.34 326.115 1144.59ZM328.587 1142.11C329.335 1140.92 329.765 1139.51 329.765 1138C329.765 1133.71 326.287 1130.24 322 1130.24C320.489 1130.24 319.078 1130.66 317.885 1131.41L328.587 1142.11ZM322 1149C315.924 1149 311 1144.08 311 1138C311 1131.92 315.924 1127 322 1127C328.076 1127 333 1131.92 333 1138C333 1144.08 328.076 1149 322 1149Z"/>
+    </group>
+</vector>

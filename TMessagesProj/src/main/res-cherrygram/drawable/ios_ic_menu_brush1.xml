@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- iGram iOS icon from Telegram iOS UI Kit by Nursey (CC BY 4.0): ic_menu_brush1.svg -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="27"
+    android:viewportHeight="27">
+    <group android:translateX="-452.5" android:translateY="-596.5">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M469 599C475.074 599 480 603.926 480 610C480 616.074 475.074 621 469 621C462.926 621 458 616.074 458 610C458 603.926 462.926 599 469 599ZM471.543 610.685H466.457L464.694 618.613C465.988 619.262 467.454 619.63 469 619.63C470.546 619.63 472.012 619.262 473.306 618.613L471.543 610.685ZM469 600.37C463.681 600.37 459.37 604.681 459.37 610C459.37 613.254 460.982 616.13 463.455 617.872L465.238 609.849C465.298 609.577 465.52 609.37 465.787 609.325L465.908 609.315H466.134L468.023 603.654C468.199 603.11 468.783 602.818 469.327 602.999C469.635 603.105 469.876 603.347 469.977 603.654L471.866 609.315H472.092C472.375 609.315 472.626 609.486 472.727 609.738L472.762 609.849L474.545 617.872C477.018 616.13 478.63 613.254 478.63 610C478.63 604.681 474.319 600.37 469 600.37Z"/>
+    </group>
+</vector>
