@@ -10,9 +10,12 @@ import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 
+import android.util.SparseArray;
+
 import java.util.HashMap;
 import java.util.Map;
 
+import uz.unnarsx.cherrygram.core.configs.CherrygramAppearanceConfig;
 import uz.unnarsx.cherrygram.core.configs.CherrygramChatsConfig;
 
 public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
@@ -49,9 +52,88 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
         this.sizeDp = sizeDp;
     }
 
+    /* iGram: the iOS write bar's glyphs (Telegram iOS UI Kit by Nursey, CC BY 4.0): with the iOS input field and the iOS
+     * icon set, the sticker / keyboard / mic / video-message glyphs are drawn as they are on iOS (static vectors, swapped
+     * with a short fade and scale) instead of Telegram's Lottie morphs. Drawables are loaded once per glyph. */
+    private boolean iosGlyphs;
+    private int iosGlyphRes, iosGlyphPrevRes;
+    private final SparseArray<Drawable> iosGlyphCache = new SparseArray<>();
+    private final AnimatedFloat iosSwap = new AnimatedFloat(this, 0, 200, CubicBezierInterpolator.EASE_OUT_QUINT);
+
+    private static boolean iosGlyphsEnabled() {
+        return CherrygramChatsConfig.INSTANCE.getIOSMessageInputField()
+                && CherrygramAppearanceConfig.INSTANCE.getIconReplacement() == CherrygramAppearanceConfig.ICON_REPLACE_IOS;
+    }
+
+    private static int iosGlyphFor(State state) {
+        if (state == null) {
+            return 0;
+        }
+        switch (state) {
+            case VOICE:
+                return R.drawable.ios_ic_unmute_28;
+            case VIDEO:
+                return R.drawable.ios_video_message_28;
+            case KEYBOARD:
+                return R.drawable.ios_keyboard_2_28;
+            case GIF:
+                return R.drawable.ios_powericongif_28;
+            case STICKER:
+            case SMILE:
+            default:
+                return R.drawable.ios_sticker_28;
+        }
+    }
+
+    private Drawable iosGlyph(int res) {
+        if (res == 0) {
+            return null;
+        }
+        Drawable d = iosGlyphCache.get(res);
+        if (d == null) {
+            d = getContext().getResources().getDrawable(res).mutate();
+            iosGlyphCache.put(res, d);
+        }
+        return d;
+    }
+
+    private void drawIosGlyph(Canvas canvas, int res, float alpha, float scale) {
+        final Drawable d = iosGlyph(res);
+        if (d == null || alpha <= 0f) {
+            return;
+        }
+        final int w = d.getIntrinsicWidth() / 2, h = d.getIntrinsicHeight() / 2;
+        final int cx = getWidth() / 2, cy = getHeight() / 2;
+        d.setBounds(cx - w, cy - h, cx + w, cy + h);
+        d.setColorFilter(getColorFilter());
+        d.setAlpha((int) (0xFF * alpha));
+        canvas.save();
+        canvas.scale(scale, scale, cx, cy);
+        d.draw(canvas);
+        canvas.restore();
+    }
+
+    private void drawIosGlyphs(Canvas canvas) {
+        final float p = iosSwap.set(1f);
+        if (p < 1f && iosGlyphPrevRes != 0 && iosGlyphPrevRes != iosGlyphRes) {
+            drawIosGlyph(canvas, iosGlyphPrevRes, 1f - p, 1f - 0.4f * p);
+        }
+        drawIosGlyph(canvas, iosGlyphRes, p, 0.6f + 0.4f * p);
+    }
+
     public void setState(State state, boolean animate) {
         if (animate && state == currentState) {
             return;
+        }
+        iosGlyphs = iosGlyphsEnabled();
+        if (iosGlyphs) {
+            final int res = iosGlyphFor(state);
+            if (res != iosGlyphRes) {
+                iosGlyphPrevRes = iosGlyphRes;
+                iosGlyphRes = res;
+                iosSwap.set(animate && iosGlyphPrevRes != 0 ? 0f : 1f, true);
+                invalidate();
+            }
         }
         State fromState = currentState;
         currentState = state;
@@ -123,7 +205,11 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
             }
             final float s = 0.4f + 0.6f * (1f - p);
             canvas.scale(s, s, cx, cy);
-            super.onDraw(canvas);
+            if (iosGlyphs && iosGlyphRes != 0) {
+                drawIosGlyphs(canvas);
+            } else {
+                super.onDraw(canvas);
+            }
             canvas.restore();
         }
         if (p > 0) {
@@ -226,6 +312,7 @@ public class ChatActivityEnterViewAnimatedIconView extends RLottieImageView {
     public void reloadState() {
         stateMap.clear();
         animatingState = null;
+        iosGlyphRes = iosGlyphPrevRes = 0;
 
         if (currentState != null) {
             setState(currentState, false);

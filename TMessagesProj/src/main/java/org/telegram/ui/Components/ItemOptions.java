@@ -179,7 +179,8 @@ public class ItemOptions {
     private BlurredBackgroundColorProvider menuGlassColors;
 
     private static void addMenuGlassPadding(ActionBarPopupWindow.ActionBarPopupWindowLayout layout) {
-        layout.setEdgeRowsInset(dp(5));
+        // iGram: NeoUI's GlassMenu metrics (250pt, 34pt corners, rows 42pt and 10pt from the edges, 17pt labels)
+        org.telegram.ui.Components.liquidum.GlassMenuStyle.applyContextMenu(layout);
     }
 
     /**
@@ -1515,8 +1516,8 @@ public class ItemOptions {
 
         setupSelectors();
 
-        if (menuGlassColors != null) {
-            // the rows in the glass as in the header's menus: 5dp above the first and below the last
+        if (menuGlassColors != null || blurForMenu) {
+            // the rows in the glass as in the header's menus: 10pt above the first and below the last
             if (layout instanceof ActionBarPopupWindow.ActionBarPopupWindowLayout) {
                 addMenuGlassPadding((ActionBarPopupWindow.ActionBarPopupWindowLayout) layout);
             } else if (layout != null) {
@@ -1841,7 +1842,7 @@ public class ItemOptions {
             setGapBackgroundColor(Theme.multAlpha(Theme.getColor(Theme.key_actionBarDefaultSubmenuItem, resourcesProvider), 0.06f));
             bindGapBackgroundColor(ThemeBind.multAlpha(Theme.key_actionBarDefaultSubmenuItem, 0.06f));
             final BlurredBackgroundColorProvider glassColors = menuGlassColors != null ? menuGlassColors : BlurredBackgroundProviderImpl.scrimMenuBackground(resourcesProvider);
-            final int glassRadius = menuGlassRadius > 0 ? menuGlassRadius : dp(menuGlassColors != null ? 22 : 12);
+            final int glassRadius = menuGlassRadius > 0 ? menuGlassRadius : dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS);
             BlurredBackgroundDrawable bg = new BlurredBackgroundDrawableViewFactory(scrimBlur3SourceBitmap)
                 .create(layout, true)
                 .setColorProvider(glassColors)

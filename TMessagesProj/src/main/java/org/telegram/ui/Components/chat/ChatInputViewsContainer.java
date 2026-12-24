@@ -431,11 +431,37 @@ public class ChatInputViewsContainer extends FrameLayout implements Theme.Colora
     public void setLeftBubbleDrawable(BlurredBackgroundDrawable drawable) {
         leftBubbleDrawable = drawable;
         leftBubbleDrawable.setRadius(dp(22));
+        leftBubbleDrawable.setCallback(this);
     }
 
     public void setRightBubbleDrawable(BlurredBackgroundDrawable drawable) {
         rightBubbleDrawable = drawable;
         rightBubbleDrawable.setRadius(dp(22));
+        rightBubbleDrawable.setCallback(this);
+    }
+
+    /* iGram: the write bar's attach and mic/send circles take NeoUI's GlassPress (Liquidum glass, Android 13+) while
+     * their button is held: the glass swells and its wash and glow light it. */
+    private static final int[] IG_PRESSED = {android.R.attr.state_pressed, android.R.attr.state_enabled};
+    private static final int[] IG_RELEASED = {android.R.attr.state_enabled};
+
+    public void setSideBubblePressed(boolean left, boolean pressed) {
+        final BlurredBackgroundDrawable d = left ? leftBubbleDrawable : rightBubbleDrawable;
+        if (d == null) {
+            return;
+        }
+        if (pressed) {
+            final Rect b = d.getBounds();
+            d.setHotspot(b.exactCenterX(), b.exactCenterY());
+        }
+        if (d.setState(pressed ? IG_PRESSED : IG_RELEASED)) {
+            invalidate();
+        }
+    }
+
+    @Override
+    protected boolean verifyDrawable(@NonNull android.graphics.drawable.Drawable who) {
+        return who == leftBubbleDrawable || who == rightBubbleDrawable || super.verifyDrawable(who);
     }
 
     private int leftBubbleLeft, leftBubbleRight;

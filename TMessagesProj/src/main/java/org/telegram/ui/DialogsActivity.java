@@ -910,7 +910,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (child == viewPages[0] || (viewPages.length > 1 && child == viewPages[1]) || child == topPanelLayout || child == filterTabsView) {
                 canvas.save();
 
-                final boolean doNotClip = child == topPanelLayout || child == filterTabsView;
+                // iGram: under the glass header the list goes on under the bar (its soft scroll edge, Android 13+)
+                final boolean doNotClip = child == topPanelLayout || child == filterTabsView
+                        || igramGlassHeader() && (child == viewPages[0] || viewPages.length > 1 && child == viewPages[1]);
                 if (!doNotClip) {
                     canvas.clipRect(0, -getY() + getActionBarTop() + getActionBarFullHeight(), getMeasuredWidth(), getMeasuredHeight());
                 }
@@ -1044,7 +1046,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         fragmentSearchField.setTranslationY(top + actionBarHeight - (actionBar.getHeight() + (filterTabsView != null && !foldersAtBottom ? filterTabsView.getMeasuredHeight() : 0)) + getSearchFieldAdditionOffset());
                     }
                 }
-            } else if (!inPreviewMode) {
+            } else if (!inPreviewMode && !igramGlassHeader()) {
                 if (progressToActionMode > 0) {
                     actionBarSearchPaint.setColor(getThemedColor(Theme.key_windowBackgroundWhite));
                     blurBounds.set(0, Math.max(0, top), getMeasuredWidth(), top + actionBarHeight - dp(2 * searchAnimationProgress));
@@ -1100,8 +1102,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
             updateContextViewPosition();
             updateStoriesViewAlpha(storiesAlpha);
+            igramUpdateScrollEdges(top + actionBarHeight);
             super.dispatchDraw(canvas);
-            drawHeaderShadow(canvas, top + actionBarHeight);
+            if (!igramGlassHeader()) {
+                drawHeaderShadow(canvas, top + actionBarHeight);
+            }
 
             /*if (fragmentContextView != null && fragmentContextView.isCallStyle()) {
                 canvas.save();
@@ -3477,6 +3482,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return true;
             });
         }
+
+        igramSetupGlassHeaderButtons(context, menu);
 
         searchItem.setSearchFieldHint(getString(R.string.Search));
         searchItem.setContentDescription(getString(R.string.Search));
@@ -9095,6 +9102,114 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private static final int IGRAM_COMPOSE_ITEM_ID = 0x1695;
     private static final int IGRAM_GHOST_ITEM_ID = 0x1696;
+    // ---- iGram: the Chats header like Settings' (glass header, soft scroll edge, glass circles, Edit capsule) ----
+
+    /** The main chat list on Android 13+ with the Liquidum glass on: a transparent header, the list under it. */
+    private boolean igramGlassHeaderAllowed() {
+        return Build.VERSION.SDK_INT >= 33
+                && initialDialogsType == DIALOGS_TYPE_DEFAULT && !onlySelect && folderId == 0 && communityId == 0
+                && searchString == null
+                && LiteMode.isEnabled(LiteMode.FLAG_LIQUID_GLASS)
+                && SharedConfig.getDevicePerformanceClass() != SharedConfig.PERFORMANCE_CLASS_LOW;
+    }
+
+    /** The glass header shows now: not while searching, in action mode, in a preview or with a chat slid in. */
+    private boolean igramGlassHeader() {
+        return igramGlassHeaderAllowed() && !inPreviewMode
+                && progressToActionMode == 0 && searchAnimationProgress == 0
+                && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment());
+    }
+
+    private Object[] igramScrollEdges;
+
+    /** NeoUI's soft scroll edge on each page's list, its edge line at the header's bottom (the container's pixels). */
+    private void igramUpdateScrollEdges(int headerBottom) {
+        if (Build.VERSION.SDK_INT < 33 || viewPages == null) {
+            return;
+        }
+        final boolean on = igramGlassHeader();
+        if (!on && igramScrollEdges == null) {
+            return;
+        }
+        if (igramScrollEdges == null || igramScrollEdges.length != viewPages.length) {
+            igramScrollEdges = new Object[viewPages.length];
+        }
+        final boolean dark = resourceProvider != null ? resourceProvider.isDark() : Theme.isCurrentThemeDark();
+        final int wash = getThemedColor(Theme.key_windowBackgroundWhite);
+        boolean moving = false;
+        for (int i = 0; i < viewPages.length; i++) {
+            final ViewPage page = viewPages[i];
+            if (page == null || page.listView == null) {
+                continue;
+            }
+            if (igramScrollEdges[i] == null) {
+                igramScrollEdges[i] = new org.telegram.ui.Components.liquidum.ScrollEdgeDriver();
+            }
+            final org.telegram.ui.Components.liquidum.ScrollEdgeDriver driver = (org.telegram.ui.Components.liquidum.ScrollEdgeDriver) igramScrollEdges[i];
+            if (!on || page.getVisibility() != View.VISIBLE) {
+                driver.clear(page.listView);
+                continue;
+            }
+            final float edge = headerBottom - page.getY() - page.listView.getY();
+            moving |= driver.apply(page.listView, edge, page.listView.canScrollVertically(-1), dark, wash);
+        }
+        if (moving && fragmentView != null) {
+            fragmentView.postInvalidateOnAnimation();
+        }
+    }
+
+    private TextView igramEditButton;
+    private boolean igramEditMode;
+
+    /** The header's buttons on glass (UIKit's 44pt bar buttons as GlassButton circles) and the Edit capsule. */
+    private void igramSetupGlassHeaderButtons(Context context, ActionBarMenu menu) {
+        if (initialDialogsType != DIALOGS_TYPE_DEFAULT || onlySelect || folderId != 0 || communityId != 0 || searchString != null) {
+            return;
+        }
+        final org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundColorProvider provider =
+                BlurredBackgroundProviderImpl.topPanel(resourceProvider);
+        final int ripple = getThemedColor(Theme.key_listSelector);
+        for (int i = 0, n = menu.getChildCount(); i < n; i++) {
+            final View item = menu.getChildAt(i);
+            if (item == null || item == searchItem) {
+                continue;
+            }
+            item.setBackground(new org.telegram.ui.Components.liquidum.GlassCircleDrawable(
+                    iBlur3FactoryLiquidGlass.create(item, provider), 44, 0, ripple));
+        }
+        // the circles 6pt apart and 10pt off the screen's edge, as UIKit's bar
+        menu.setTranslationX(-dp(6));
+
+        igramEditButton = new TextView(context);
+        igramEditButton.setText(getString(R.string.Edit));
+        igramEditButton.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
+        igramEditButton.setGravity(Gravity.CENTER);
+        igramEditButton.setSingleLine(true);
+        igramEditButton.setPadding(dp(16), 0, dp(16), 0);
+        ThemeBind.textColor(igramEditButton, Theme.key_windowBackgroundWhiteBlackText, resourceProvider);
+        igramEditButton.setBackground(new org.telegram.ui.Components.liquidum.GlassCircleDrawable(
+                iBlur3FactoryLiquidGlass.create(igramEditButton, provider), 44, org.telegram.ui.Components.liquidum.GlassCircleDrawable.FILL_WIDTH, ripple));
+        igramEditButton.setMinWidth(dp(44));
+        igramEditButton.setOnClickListener(v -> igramToggleEdit());
+        actionBar.addView(igramEditButton, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, 44, Gravity.LEFT | Gravity.BOTTOM, 10, 0, 0, 6));
+    }
+
+    /** iOS's Edit: the chats become selectable (the action mode, with nothing selected yet); Done leaves it. */
+    private void igramToggleEdit() {
+        if (parentLayout != null && parentLayout.isInPreviewMode()) {
+            return;
+        }
+        if (actionBar.isActionModeShowed()) {
+            hideActionMode(true);
+            return;
+        }
+        if (viewPages == null || viewPages[0] == null || viewPages[0].dialogsAdapter == null || viewPages[0].dialogsAdapter.getItemCount() == 0) {
+            return;
+        }
+        igramEditMode = true;
+        showOrUpdateActionMode(0, null);
+    }
+
     private ActionBarMenuItem igramGhostItem;
 
     private void igramUpdateGhostItem() {
@@ -9312,6 +9427,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void hideActionMode(boolean animateCheck) {
+        igramEditMode = false;
         actionBar.hideActionMode();
         selectedDialogs.clear();
         if (backDrawable != null) {
@@ -10626,10 +10742,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void showOrUpdateActionMode(long dialogId, View cell) {
-        addOrRemoveSelectedDialog(dialogId, cell);
+        if (dialogId != 0) { // iGram: 0 opens the Edit mode with nothing selected
+            addOrRemoveSelectedDialog(dialogId, cell);
+        }
         boolean updateAnimated = false;
         if (actionBar.isActionModeShowed()) {
-            if (selectedDialogs.isEmpty()) {
+            if (selectedDialogs.isEmpty() && !igramEditMode) {
                 hideActionMode(true);
                 return;
             }

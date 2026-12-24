@@ -33513,7 +33513,7 @@ public class ChatActivity extends BaseFragment implements
 
                 popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
                         .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
-                        .setRadius(dp(12))
+                        .setRadius(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS))
                         .setPadding(dp(8)));
             }
             MessageSeenView messageSeenView = null;
@@ -34739,6 +34739,8 @@ public class ChatActivity extends BaseFragment implements
                 }
 
                 if (!getMessageMenuHelper().allowNewMessageMenu()) {
+                    // iGram: the message menu on NeoUI's GlassContextMenu metrics (250pt, 34pt corners, 42pt rows, 17pt)
+                    org.telegram.ui.Components.liquidum.GlassMenuStyle.applyContextMenu(popupLayout);
                     boolean showNoForwards = (isPeerNoForwards() || message.messageOwner.noforwards && currentUser != null && currentUser.bot) && message.messageOwner.action == null && message.isSent() && !message.isEditing() && chatMode != MODE_SCHEDULED && chatMode != MODE_SAVED && getDialogId() != UserObject.VERIFY;
                     scrimPopupContainerLayout.addView(popupLayout, LayoutHelper.createLinearRelatively(LayoutHelper.WRAP_CONTENT, LayoutHelper.WRAP_CONTENT, Gravity.LEFT, isReactionsAvailable ? 16 : 0, 0, isReactionsAvailable ? 36 : 0, 0));
                     scrimPopupContainerLayout.setPopupWindowLayout(popupLayout);

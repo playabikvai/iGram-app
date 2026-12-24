@@ -499,7 +499,7 @@ public class ActionBarMenuItem extends FrameLayout {
         if (subMenuFactory != null) {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
-                    .setRadius(dp(12))
+                    .setRadius(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS))
                     .setPadding(dp(8)));
         }
 
@@ -839,7 +839,7 @@ public class ActionBarMenuItem extends FrameLayout {
         if (popupLayout != null && subMenuFactory != null) {
             popupLayout.setBackground(subMenuFactory.create(popupLayout, true)
                     .setColorProvider(subMenuProvider)
-                    .setRadius(dp(12))
+                    .setRadius(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS))
                     .setPadding(dp(8)));
         }
     }
@@ -958,6 +958,9 @@ public class ActionBarMenuItem extends FrameLayout {
         if (subMenuDelegate != null) {
             subMenuDelegate.onShowSubMenu();
         }
+        if (subMenuFactory != null) { // iGram: a glass menu on NeoUI's GlassMenu metrics
+            org.telegram.ui.Components.liquidum.GlassMenuStyle.applyContextMenu(popupLayout);
+        }
         if (popupLayout.getParent() != null) {
             ((ViewGroup) popupLayout.getParent()).removeView(popupLayout);
         }
@@ -988,7 +991,7 @@ public class ActionBarMenuItem extends FrameLayout {
                 if (subMenuFactory != null) {
                     frameLayout.setBackground(subMenuFactory.create(popupLayout, true)
                         .setColorProvider(subMenuProvider)
-                        .setRadius(dp(12))
+                        .setRadius(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS))
                         .setPadding(dp(8))
                         .setHasPadding(true));
                 } else {

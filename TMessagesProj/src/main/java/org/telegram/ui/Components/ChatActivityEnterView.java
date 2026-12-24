@@ -4350,6 +4350,14 @@ public class ChatActivityEnterView extends FrameLayout implements
                 private final ButtonBounce bounce = iOSMessageInputFieldAvailable() ? new ButtonBounce(this) : null;
 
                 @Override
+                public void setPressed(boolean pressed) {
+                    super.setPressed(pressed);
+                    if (chatInputViewsContainer != null && iOSMessageInputFieldAvailable()) { // iGram: GlassPress on its circle
+                        chatInputViewsContainer.setSideBubblePressed(true, pressed);
+                    }
+                }
+
+                @Override
                 public boolean dispatchTouchEvent(MotionEvent event) {
                     if (getAlpha() < 0.5f || dictationButtonsHidden > 0f) return false;
                     return super.dispatchTouchEvent(event);
@@ -4580,6 +4588,17 @@ public class ChatActivityEnterView extends FrameLayout implements
             public boolean dispatchTouchEvent(MotionEvent ev) {
                 if (!isSendButtonEnabled()) {
                     return false;
+                }
+                // iGram: GlassPress on the mic / send circle while a finger holds it
+                if (chatInputViewsContainer != null && iOSMessageInputFieldAvailable()) {
+                    final int action = ev.getActionMasked();
+                    if (action == MotionEvent.ACTION_DOWN) {
+                        if (ev.getX() >= getWidth() - computeEffectiveSendWidth()) {
+                            chatInputViewsContainer.setSideBubblePressed(false, true);
+                        }
+                    } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                        chatInputViewsContainer.setSideBubblePressed(false, false);
+                    }
                 }
                 return super.dispatchTouchEvent(ev);
             }
