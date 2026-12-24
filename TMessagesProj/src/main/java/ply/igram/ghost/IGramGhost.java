@@ -7,7 +7,9 @@
  *    messages.readEncryptedHistory (and the secret-chat "read" service message, at its call site);
  *    messages.getMessagesViews is sent with increment=false
  *  - typing: messages.setTyping, messages.setEncryptedTyping
- *  - online: account.updateStatus always goes out with offline=true (the periodic online ping is skipped)
+ *  - online: account.updateStatus always goes out with offline=true (the periodic online ping is skipped);
+ *    the server also marks an account online when it sends, edits, reacts, votes or deletes, so after every
+ *    such request is answered iGram sends offline=true again (debounced), and on turn-on and every foreground
  *  - stories: stories.readStories, stories.incrementStoryViews
  * Everything is filtered in ConnectionsManager.sendRequestInternal, so every code path is covered. Local state
  * (unread counters, seen stories) still updates as usual. Sending, calls and sync are never touched.
@@ -158,10 +160,7 @@ public final class IGramGhost {
         return getOnlineDelay(account) * 1000L;
     }
 
-    /**
-     * True during the grace window right after the app came to the foreground (or while it is in the
-     * background): no "online" and no typing may leave the device then.
-     */
+    /** True during the grace window right after the app came to the foreground: no "online" may leave the device then. */
     public static boolean inOnlineGrace(int account) {
         final long delay = onlineDelayMs(account);
         if (delay <= 0) {
@@ -198,15 +197,7 @@ public final class IGramGhost {
         if (!nowOffline) {
             return; // MessagesController.updateTimerProc pushes online within a second (offlineSent is true)
         }
-        try {
-            if (!UserConfig.getInstance(account).isClientActivated()) {
-                return;
-            }
-            final TL_account.updateStatus req = new TL_account.updateStatus();
-            req.offline = true;
-            ConnectionsManager.getInstance(account).sendRequest(req, null);
-        } catch (Throwable ignore) {
-        }
+        sendOffline(account);
     }
 
     /**
@@ -225,10 +216,7 @@ public final class IGramGhost {
                 ((TL_account.updateStatus) request).offline = true;
                 return false;
             }
-            if ((request instanceof TLRPC.TL_messages_setTyping || request instanceof TLRPC.TL_messages_setEncryptedTyping) && inOnlineGrace(account)) {
-                return true;
-            }
-            return false;
+            return false; // typing is never blocked while Ghost is off
         }
         if (!allowOnce.isEmpty() && allowOnce.remove(request)) {
             return false;
@@ -261,6 +249,110 @@ public final class IGramGhost {
             return true;
         }
         return false;
+    }
+
+    /**
+     * The reply a blocked request gets. Methods that return Bool get a synthetic boolTrue so callers see a normal
+     * success (no retry, typing state resets); methods returning pts (affectedMessages/affectedHistory) or
+     * vectors get null and the caller receives an error, which every caller of them ignores without retrying.
+     */
+    public static TLObject syntheticResponse(TLObject request) {
+        if (request instanceof TLRPC.TL_messages_setTyping
+                || request instanceof TLRPC.TL_messages_setEncryptedTyping
+                || request instanceof TLRPC.TL_messages_readEncryptedHistory
+                || request instanceof TLRPC.TL_messages_readDiscussion
+                || request instanceof TLRPC.TL_messages_readSavedHistory
+                || request instanceof TL_stories.TL_stories_incrementStoryViews) {
+            return new TLRPC.TL_boolTrue();
+        }
+        return null;
+    }
+
+    /** Requests after which the server counts the account as active (shows it online). */
+    public static boolean isActivity(TLObject r) {
+        return r instanceof TLRPC.TL_messages_sendMessage
+                || r instanceof TLRPC.TL_messages_sendMedia
+                || r instanceof TLRPC.TL_messages_sendMultiMedia
+                || r instanceof TLRPC.TL_messages_forwardMessages
+                || r instanceof TLRPC.TL_messages_sendInlineBotResult
+                || r instanceof TLRPC.TL_messages_editMessage
+                || r instanceof TLRPC.TL_messages_sendReaction
+                || r instanceof TLRPC.TL_messages_sendPaidReaction
+                || r instanceof TLRPC.TL_messages_sendVote
+                || r instanceof TLRPC.TL_messages_sendScreenshotNotification
+                || r instanceof TLRPC.TL_messages_sendEncrypted
+                || r instanceof TLRPC.TL_messages_sendEncryptedFile
+                || r instanceof TLRPC.TL_messages_sendEncryptedService
+                || r instanceof TLRPC.TL_messages_startBot
+                || r instanceof TLRPC.TL_messages_deleteMessages
+                || r instanceof TLRPC.TL_channels_deleteMessages
+                || r instanceof TLRPC.TL_messages_sendQuickReplyMessages
+                || r instanceof TLRPC.TL_messages_sendWebViewData
+                || r instanceof TLRPC.TL_messages_sendBotRequestedPeer
+                || r instanceof TLRPC.TL_messages_saveDraft
+                || r instanceof TL_stories.TL_stories_sendStory
+                || r instanceof TL_stories.TL_stories_sendReaction;
+    }
+
+    private static final Runnable[] offlineRunnables = new Runnable[N];
+    private static final long[] lastResumeSeen = new long[N];
+
+    /**
+     * Called (any thread) when an activity request was answered: while Ghost keeps the account offline, send
+     * offline=true once things settle (debounced, so a burst of sends costs one request), then once more a bit later
+     * in case the server processed a slow send after the first one.
+     */
+    public static void afterActivity(int account) {
+        if (!valid(account) || !isOffline(account)) {
+            return;
+        }
+        AndroidUtilities.runOnUIThread(() -> {
+            Runnable r = offlineRunnables[account];
+            if (r != null) {
+                AndroidUtilities.cancelRunOnUIThread(r);
+            }
+            r = () -> {
+                offlineRunnables[account] = null;
+                if (isOffline(account)) {
+                    sendOffline(account);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (isOffline(account) && offlineRunnables[account] == null) {
+                            sendOffline(account);
+                        }
+                    }, 4000);
+                }
+            };
+            offlineRunnables[account] = r;
+            AndroidUtilities.runOnUIThread(r, 600);
+        });
+    }
+
+    /** Called from MessagesController.updateTimerProc (stage queue, every second): offline=true on every foreground. */
+    public static void onTimerTick(int account) {
+        if (!valid(account)) {
+            return;
+        }
+        final long resumed = ApplicationLoader.mainInterfacePausedStageQueueTime;
+        if (resumed != 0 && resumed != lastResumeSeen[account]) {
+            lastResumeSeen[account] = resumed;
+            if (isOffline(account)) {
+                sendOffline(account);
+            }
+        } else if (resumed == 0) {
+            lastResumeSeen[account] = 0;
+        }
+    }
+
+    private static void sendOffline(int account) {
+        try {
+            if (!UserConfig.getInstance(account).isClientActivated()) {
+                return;
+            }
+            final TL_account.updateStatus req = new TL_account.updateStatus();
+            req.offline = true;
+            ConnectionsManager.getInstance(account).sendRequest(req, null);
+        } catch (Throwable ignore) {
+        }
     }
 
     /** "Send read receipt when I reply": marks the chat read on the server when the user sends a message there. */

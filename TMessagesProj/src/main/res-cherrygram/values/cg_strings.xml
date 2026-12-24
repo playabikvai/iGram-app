@@ -683,6 +683,12 @@
     <string name="IG_GhostInfo">Your "last seen" time follows your Telegram privacy settings and may still change when you send messages. Unread chats may show as unread again after a resync.</string>
     <string name="IG_GhostOn">Ghost Mode is on</string>
     <string name="IG_GhostOff">Ghost Mode is off</string>
+    <string name="IG_GhostConfirmOnTitle">Turn on Ghost Mode?</string>
+    <string name="IG_GhostConfirmOnText">You will stay offline and others won\'t see when you read, type or view their stories.</string>
+    <string name="IG_GhostConfirmOffTitle">Turn off Ghost Mode?</string>
+    <string name="IG_GhostConfirmOffText">You will appear online again, and read receipts, typing and story views will be sent as usual.</string>
+    <string name="IG_GhostConfirmOn">Turn on</string>
+    <string name="IG_GhostConfirmOff">Turn off</string>
     <string name="IG_GhostOnlineDelay">Delayed online</string>
     <string name="IG_Off">Off</string>
     <string name="IG_Trash">Deleted messages</string>

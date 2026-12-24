@@ -16,6 +16,12 @@
     <string name="IG_GhostInfo">زمان «آخرین بازدید» تابع تنظیمات حریم خصوصی تلگرام است و ممکن است با ارسال پیام تغییر کند. چت‌های خوانده‌نشده ممکن است پس از همگام‌سازی دوباره خوانده‌نشده نشان داده شوند.</string>
     <string name="IG_GhostOn">حالت روح روشن شد</string>
     <string name="IG_GhostOff">حالت روح خاموش شد</string>
+    <string name="IG_GhostConfirmOnTitle">حالت روح روشن شود؟</string>
+    <string name="IG_GhostConfirmOnText">آفلاین می‌مانید و دیگران نمی‌بینند که پیامشان را خوانده‌اید، در حال نوشتن هستید یا استوری‌شان را دیده‌اید.</string>
+    <string name="IG_GhostConfirmOffTitle">حالت روح خاموش شود؟</string>
+    <string name="IG_GhostConfirmOffText">دوباره آنلاین دیده می‌شوید و رسید خواندن، وضعیت نوشتن و بازدید استوری مثل همیشه فرستاده می‌شود.</string>
+    <string name="IG_GhostConfirmOn">روشن کن</string>
+    <string name="IG_GhostConfirmOff">خاموش کن</string>
     <string name="IG_GhostOnlineDelay">آنلاین با تأخیر</string>
     <string name="IG_Off">خاموش</string>
     <string name="IG_Trash">پیام‌های حذف‌شده</string>

@@ -418,24 +418,63 @@ public class ConnectionsManager extends BaseController {
         return requestToken;
     }
 
-    private void sendRequestInternal(TLObject object, RequestDelegate onComplete, RequestDelegateTimestamp onCompleteTimestamp, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+    private void sendRequestInternal(TLObject object, RequestDelegate onCompleteIn, RequestDelegateTimestamp onCompleteTimestampIn, QuickAckDelegate onQuickAck, WriteToSocketDelegate onWriteToSocket, int flags, int datacenterId, int connectionType, boolean immediate, int requestToken) {
+        RequestDelegate onCompleteW = onCompleteIn;
+        RequestDelegateTimestamp onCompleteTimestampW = onCompleteTimestampIn;
+        try {
+            // iGram Ghost Mode: the server marks the account online on sends/edits/reactions; go offline again after
+            if (ply.igram.ghost.IGramGhost.isActivity(object) && ply.igram.ghost.IGramGhost.isOffline(currentAccount)) {
+                final int ghostAccount = currentAccount;
+                if (onCompleteTimestampW != null) {
+                    final RequestDelegateTimestamp original = onCompleteTimestampW;
+                    onCompleteTimestampW = (response, error, timestamp) -> {
+                        try {
+                            original.run(response, error, timestamp);
+                        } finally {
+                            ply.igram.ghost.IGramGhost.afterActivity(ghostAccount);
+                        }
+                    };
+                } else {
+                    final RequestDelegate original = onCompleteW;
+                    onCompleteW = (response, error) -> {
+                        try {
+                            if (original != null) {
+                                original.run(response, error);
+                            }
+                        } finally {
+                            ply.igram.ghost.IGramGhost.afterActivity(ghostAccount);
+                        }
+                    };
+                }
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        final RequestDelegate onComplete = onCompleteW;
+        final RequestDelegateTimestamp onCompleteTimestamp = onCompleteTimestampW;
         // iGram Ghost Mode: read receipts, typing, online status and story views stay on the device
         try {
             if (ply.igram.ghost.IGramGhost.filter(currentAccount, object)) {
                 if (BuildVars.LOGS_ENABLED) {
                     FileLog.d("iGram ghost: kept " + object.getClass().getSimpleName() + " from the server");
                 }
-                // answer like a refused request, so callers that wait for a reply (typing state, read queues) reset
+                // Bool methods get a synthetic success; the rest a refusal their callers ignore (no retry loops)
                 if (onComplete != null || onCompleteTimestamp != null) {
-                    final TLRPC.TL_error ghostError = new TLRPC.TL_error();
-                    ghostError.code = 400;
-                    ghostError.text = "IGRAM_GHOST_MODE";
+                    final TLObject ghostResponse = ply.igram.ghost.IGramGhost.syntheticResponse(object);
+                    final TLRPC.TL_error ghostError;
+                    if (ghostResponse == null) {
+                        ghostError = new TLRPC.TL_error();
+                        ghostError.code = 400;
+                        ghostError.text = "IGRAM_GHOST_MODE";
+                    } else {
+                        ghostError = null;
+                    }
                     Utilities.stageQueue.postRunnable(() -> {
                         try {
                             if (onComplete != null) {
-                                onComplete.run(null, ghostError);
+                                onComplete.run(ghostResponse, ghostError);
                             } else {
-                                onCompleteTimestamp.run(null, ghostError, 0);
+                                onCompleteTimestamp.run(ghostResponse, ghostError, 0);
                             }
                         } catch (Throwable e) {
                             FileLog.e(e);

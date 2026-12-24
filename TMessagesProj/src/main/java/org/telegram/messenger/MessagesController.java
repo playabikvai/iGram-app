@@ -8669,6 +8669,7 @@ public class MessagesController extends BaseController implements NotificationCe
         SimBindController.getInstance(currentAccount).onTimerTick();
 
         if (getUserConfig().isClientActivated()) {
+            ply.igram.ghost.IGramGhost.onTimerTick(currentAccount); // iGram Ghost Mode: offline again on every foreground
             if (!ignoreSetOnline && !ply.igram.ghost.IGramGhost.isOffline(currentAccount) && getConnectionsManager().getPauseTime() == 0 && ApplicationLoader.isScreenOn && !ApplicationLoader.mainInterfacePausedStageQueue) {
                 if (ApplicationLoader.mainInterfacePausedStageQueueTime != 0 && Math.abs(ApplicationLoader.mainInterfacePausedStageQueueTime - System.currentTimeMillis()) > Math.max(1000, ply.igram.ghost.IGramGhost.onlineDelayMs(currentAccount))) { // iGram: delayed online
                     if (statusSettingState != 1 && (lastStatusUpdateTime == 0 || Math.abs(System.currentTimeMillis() - lastStatusUpdateTime) >= 55000 || offlineSent)) {

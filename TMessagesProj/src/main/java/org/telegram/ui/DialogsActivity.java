@@ -3459,7 +3459,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             // iGram: ghost glyph in the header while Ghost Mode is on (tap turns it off)
             igramGhostItem = menu.addItem(IGRAM_GHOST_ITEM_ID, R.drawable.igram_ghost_24);
             igramGhostItem.setContentDescription(getString(R.string.IG_GhostMode));
-            igramGhostItem.setOnClickListener(v -> igramToggleGhost());
+            igramGhostItem.setOnClickListener(v -> igramConfirmGhost());
             igramUpdateGhostItem();
         }
         if (initialDialogsType == DIALOGS_TYPE_DEFAULT) {
@@ -9101,6 +9101,20 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
+    /** Ghost Mode never flips on a single tap: confirm first. */
+    private void igramConfirmGhost() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        final boolean on = ply.igram.ghost.IGramGhost.isEnabled(currentAccount);
+        final AlertDialog.Builder builder = new AlertDialog.Builder(getParentActivity(), getResourceProvider());
+        builder.setTitle(getString(on ? R.string.IG_GhostConfirmOffTitle : R.string.IG_GhostConfirmOnTitle));
+        builder.setMessage(getString(on ? R.string.IG_GhostConfirmOffText : R.string.IG_GhostConfirmOnText));
+        builder.setPositiveButton(getString(on ? R.string.IG_GhostConfirmOff : R.string.IG_GhostConfirmOn), (d, w) -> igramToggleGhost());
+        builder.setNegativeButton(getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
+
     private void igramToggleGhost() {
         final boolean on = ply.igram.ghost.IGramGhost.toggle(currentAccount);
         igramUpdateGhostItem();
@@ -14069,7 +14083,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         // iGram: Ghost Mode quick toggle
-        io.addChecked(ply.igram.ghost.IGramGhost.isEnabled(currentAccount), R.drawable.igram_ghost_24, getString(R.string.IG_GhostMode), this::igramToggleGhost);
+        io.addChecked(ply.igram.ghost.IGramGhost.isEnabled(currentAccount), R.drawable.igram_ghost_24, getString(R.string.IG_GhostMode), this::igramConfirmGhost);
         final boolean isCurrentThemeDark;
         if (resourceProvider != null) {
             isCurrentThemeDark = resourceProvider.isDark();
