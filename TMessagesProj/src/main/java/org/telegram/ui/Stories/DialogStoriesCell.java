@@ -638,7 +638,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         }
 
         if (!hasOverlayText) {
-            titleView.setText(currentTitle, animated && !LocaleController.isRTL);
+            titleView.setText(currentTitle != null ? currentTitle : LocaleController.getString(R.string.Chats), animated && !LocaleController.isRTL);
         }
 
         animatorHasTitleText.setValue(!TextUtils.isEmpty(currentTitle) || hasOverlayText, animated);
@@ -1322,7 +1322,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         } else {
             hasOverlayText = false;
             overlayTextId = 0;
-            titleView.setText(currentTitle, !LocaleController.isRTL);
+            titleView.setText(currentTitle != null ? currentTitle : LocaleController.getString(R.string.Chats), !LocaleController.isRTL);
         }
 
         animatorHasTitleText.setValue(hasOverlayText, true);
@@ -2230,8 +2230,9 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     private void checkUi_titleVisibility() {
         final float progress = MathUtils.clamp(Math.min(collapsedProgress, collapsedProgress2), 0, 1);
-        final float titleVisibility = animatorHasTitleText.getFloatValue();
-        final float logoVisibility = 1f - titleVisibility;
+        // iGram: like Telegram iOS the collapsed header always reads a title ("Chats"), never the app's text logo
+        final float titleVisibility = 1f;
+        final float logoVisibility = 0f;
         final float titleAlpha = titleVisibility * progress;
         final float logoAlpha = logoVisibility * progress;
 
@@ -2281,7 +2282,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             hasOverlayText = false;
             overlayTextId = 0;
 
-            titleView.setText(currentTitle, !LocaleController.isRTL);
+            titleView.setText(currentTitle != null ? currentTitle : LocaleController.getString(R.string.Chats), !LocaleController.isRTL);
             ellipsizeSpanAnimator.removeView(titleView);
         }
 

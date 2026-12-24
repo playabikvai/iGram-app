@@ -98,13 +98,9 @@ object CGResourcesHelper {
 
     @JvmStatic
     fun getAboutString(): String {
-        return getAppName() + " v" + getCherryVersion() + " (" + getAbiCode() + ")" +
+        return "iGram v" + getCherryVersion() + " (" + getAbiCode() + ")" +
                     "\n" +
-                    "Based on Telegram v" + BuildVars.BUILD_VERSION_STRING + " (" + getSourceCodeVersion() + ")" +
-                    "\n" +
-                    Constants.CG_AUTHOR +
-                    "\n" +
-                    "Build date: " + getBuildDate()
+                    "Based on Telegram v" + BuildVars.BUILD_VERSION_STRING + " (" + getSourceCodeVersion() + ")"
     }
     /** About app finish */
 

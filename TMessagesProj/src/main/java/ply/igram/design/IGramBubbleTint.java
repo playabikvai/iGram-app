@@ -53,7 +53,8 @@ public final class IGramBubbleTint {
         if (wall == 0 || !isEnabled()) {
             return base;
         }
-        final boolean dark = Theme.isCurrentThemeDark();
+        // dark/light from the bubble itself, so a chat theme that differs from the app theme stays readable
+        final boolean dark = ColorUtils.calculateLuminance(base | 0xFF000000) < 0.5;
         final int slot = selected ? 1 : 0;
         synchronized (HSL) {
             if (cacheWall[slot] == wall && cacheBase[slot] == base && cacheDark[slot] == dark) {
@@ -61,7 +62,10 @@ public final class IGramBubbleTint {
             }
             ColorUtils.colorToHSL(wall | 0xFF000000, HSL);
             int result;
-            if (HSL[1] < 0.08f) {
+            if (!dark && !selected) {
+                // Telegram iOS: the incoming bubble in the light is plain white, flat (no shadow)
+                result = 0x00FFFFFF | (base & 0xFF000000);
+            } else if (HSL[1] < 0.08f) {
                 result = base;
             } else {
                 final float s = Math.min(HSL[1], 0.6f);

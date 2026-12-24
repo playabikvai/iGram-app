@@ -9237,7 +9237,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
     private void igramUpdateGhostItem() {
         if (igramGhostItem != null) {
-            igramGhostItem.setVisibility(ply.igram.ghost.IGramGhost.isEnabled(currentAccount) ? View.VISIBLE : View.GONE);
+            igramGhostItem.setVisibility(View.GONE); // iGram: Ghost lives only in the ⋮ menu (switch), never in the header
         }
     }
 
@@ -10623,14 +10623,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (deleteItem != null) {
-            if (canDeleteCount != count || communitiesCount > 0) {
+            if (count == 0 || canDeleteCount != count || communitiesCount > 0) { // iGram: nothing to act on in Edit with no selection
                 deleteItem.setVisibility(View.GONE);
             } else {
                 deleteItem.setVisibility(View.VISIBLE);
             }
         }
         if (clearItem != null) {
-            if (canClearCacheCount != 0 && canClearCacheCount != count || canClearHistoryCount != 0 && canClearHistoryCount != count || communitiesCount > 0) {
+            if (count == 0 || canClearCacheCount != 0 && canClearCacheCount != count || canClearHistoryCount != 0 && canClearHistoryCount != count || communitiesCount > 0) {
                 clearItem.setVisibility(View.GONE);
             } else {
                 clearItem.setVisibility(View.VISIBLE);
@@ -10672,7 +10672,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (pinItem != null && pin2Item != null) {
-            if ((canPinCount + canUnpinCount != count) || (communityId != 0)) {
+            if (count == 0 || (canPinCount + canUnpinCount != count) || (communityId != 0)) {
                 pinItem.setVisibility(View.GONE);
                 pin2Item.setVisibility(View.GONE);
             } else {
@@ -10686,7 +10686,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             }
         }
         if (blockItem != null) {
-            if (cantBlockCount != 0) {
+            if (count == 0 || cantBlockCount != 0) {
                 blockItem.setVisibility(View.GONE);
             } else {
                 blockItem.setVisibility(View.VISIBLE);

@@ -731,7 +731,7 @@
     <string name="IG_EditHistoryKeep">Keep edit history</string>
     <string name="IG_EditHistoryKeep_Desc">Save earlier versions of edited messages on this device. Tap \"edited\" on a message to see them</string>
     <string name="IG_GhostShake">Shake to toggle Ghost Mode</string>
-    <string name="IG_GhostShake_Desc">Shake the phone firmly to turn Ghost Mode on or off</string>
+    <string name="IG_GhostShake_Desc">Shake the phone hard twice in a row to turn Ghost Mode on or off</string>
     <string name="IG_GhostBackTap">Double knock to toggle Ghost Mode</string>
     <string name="IG_GhostBackTap_Desc">Knock twice on the back of the phone (experimental, may react to bumps)</string>
     <string name="IG_GuestMode">Guest mode</string>
@@ -763,4 +763,28 @@
     <string name="IG_SummaryDownloading">Preparing the on-device model for the first time. This can take a while…</string>
     <string name="IG_SummaryFailed">Couldn\'t summarize this chat right now. Try again later.</string>
     <string name="IG_SummaryFooter">Made on this phone by Gemini Nano. Summaries are in English; nothing was sent anywhere.</string>
+    <!-- iGram UI (moved from ig_strings_ui.xml) -->
+    <string name="IG_AppIcon_Default">آی‌گرام</string>
+    <string name="IG_AppIcon_Lavender">اسطوخودوس</string>
+    <string name="IG_AppIcon_Sunrise">طلوع</string>
+    <string name="IG_AppIcon_Sunset">غروب</string>
+    <string name="IG_AppIcon_Violet">بنفش</string>
+    <string name="IG_AppIcon_Lagoon">لاگون</string>
+    <string name="IG_AppIcon_Night">شب پرستاره</string>
+    <string name="IG_AppIcon_Yalda">یلدا</string>
+    <string name="IG_AppIcon_Winter">زمستان</string>
+    <string name="IG_AppIcon_Pearl">مروارید</string>
+    <string name="IG_AppIcon_RoseGold">رزگلد</string>
+    <string name="IG_AppIcon_Rug">فرش</string>
+    <string name="IG_AppIcon_Green">سبز</string>
+    <string name="IG_AppIcon_Nowruz">نوروز</string>
+    <string name="IG_AppIcon_Dark">تیره</string>
+    <string name="IG_AppIcon_Minecraft">ماینکرفت</string>
+    <string name="IG_AppIcon_Christmas">کریسمس</string>
+    <string name="IG_AppIcon_HarryPotter">هری پاتر</string>
+    <string name="IG_LoginYourPhone">Your Phone</string>
+    <string name="IG_LoginEnterPhone">Enter your phone number</string>
+    <string name="IG_LoginEnterPhonePasskey">Enter your phone number\nor **log in using Passkey >**</string>
+    <string name="IG_About_UIKitCredit">Telegram iOS UI Kit by Nursey (CC BY 4.0)</string>
+    <string name="IG_IconReplacement_iOS">iOS</string>
 </resources>

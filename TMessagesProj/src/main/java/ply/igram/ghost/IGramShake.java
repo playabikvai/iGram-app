@@ -2,9 +2,9 @@
  * iGram — shake the phone (or, optionally, knock twice on its back) to switch Ghost Mode. GPL-3.0 (see LICENSE).
  *
  * The accelerometer is listened to only while iGram is in the foreground (LaunchActivity onResume / onPause), at
- * SENSOR_DELAY_UI, with no allocation per sample. A shake = 3 strong swings (> 2.5 g) within 0.9 s; a back knock =
+ * SENSOR_DELAY_UI, with no allocation per sample. Ghost switches on TWO strong shakes in a row (each 3 swings > 3.4 g within 0.6 s); a back knock =
  * a short sharp spike on the Z axis while the phone is otherwise still, two of them 120–600 ms apart. After a toggle
- * the detector rests for 1.5 s. Both settings are global (all accounts) and off by default; the toggle acts on the
+ * the detector rests for 5 s. Both settings are global (all accounts) and off by default; the toggle acts on the
  * account that is open. Haptic tick + NeoToast (Liquidum glass) confirm it.
  */
 package ply.igram.ghost;
@@ -27,14 +27,18 @@ import java.lang.ref.WeakReference;
 
 public final class IGramShake implements SensorEventListener {
 
-    private static final float SHAKE_G = 2.5f;
-    private static final long SHAKE_WINDOW_MS = 900;
+    // user 2026-12-24: low sensitivity — only TWO strong shakes in a row switch Ghost. One shake = 3 swings over
+    // 3.4 g within 0.6 s; the second shake must start 0.25–1.6 s after the first one ended.
+    private static final float SHAKE_G = 3.4f;
+    private static final long SHAKE_WINDOW_MS = 600;
     private static final int SHAKE_COUNT = 3;
+    private static final long SECOND_SHAKE_MIN_GAP_MS = 250;
+    private static final long SECOND_SHAKE_MAX_GAP_MS = 1600;
     private static final float KNOCK_Z = 3.2f;        // m/s² above the Z baseline
     private static final float KNOCK_STILL = 1.2f;    // X/Y must stay this calm (m/s²)
     private static final long KNOCK_MIN_GAP_MS = 120;
     private static final long KNOCK_MAX_GAP_MS = 600;
-    private static final long COOLDOWN_MS = 1500;
+    private static final long COOLDOWN_MS = 5000; // never flip back and forth
 
     private static IGramShake instance;
 
@@ -46,6 +50,7 @@ public final class IGramShake implements SensorEventListener {
     private long shakeWindowStart;
     private int shakeCount;
     private long lastSwing;
+    private long firstShakeEnd; // 0: no first shake yet
     // knock state
     private float zBase = Float.NaN;
     private long lastKnock;
@@ -148,6 +153,7 @@ public final class IGramShake implements SensorEventListener {
     private void resetState() {
         shakeWindowStart = 0;
         shakeCount = 0;
+        firstShakeEnd = 0;
         lastSwing = 0;
         zBase = Float.NaN;
         lastKnock = 0;
@@ -175,8 +181,15 @@ public final class IGramShake implements SensorEventListener {
                     shakeCount++;
                     lastSwing = now;
                     if (shakeCount >= SHAKE_COUNT) {
-                        trigger(now);
-                        return;
+                        shakeWindowStart = 0;
+                        shakeCount = 0;
+                        final long gap = firstShakeEnd == 0 ? -1 : now - firstShakeEnd;
+                        if (gap >= SECOND_SHAKE_MIN_GAP_MS && gap <= SECOND_SHAKE_MAX_GAP_MS + SHAKE_WINDOW_MS) {
+                            firstShakeEnd = 0;
+                            trigger(now);
+                            return;
+                        }
+                        firstShakeEnd = now; // first of the two shakes (or too slow: start over)
                     }
                 }
             }

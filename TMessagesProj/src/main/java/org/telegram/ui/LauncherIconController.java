@@ -21,7 +21,30 @@ import uz.unnarsx.cherrygram.core.CherrygramLogger;
 import uz.unnarsx.cherrygram.core.configs.CherrygramAppearanceConfig;
 
 public class LauncherIconController {
+    // iGram: launcher aliases Cherrygram had and iGram dropped (kept in the manifest, disabled, default icon)
+    private static final String[] IG_LEGACY_ALIASES = {
+            "CG_Icon_Aqua", "CG_Icon_Dark_Bra", "CG_Icon_Dark_NY", "CG_Icon_Palms", "CG_Icon_Palms_Bra", "CG_Icon_Turbo",
+            "CG_Icon_Violet_Sunset_Bra", "CG_Icon_White_Cherry_Bra", "NoxIcon", "PremiumIcon", "TurboIcon"
+    };
+
     public static void tryFixLauncherIconIfNeeded() {
+        boolean igLegacyWasOn = false;
+        try {
+            final Context ctx = ApplicationLoader.applicationContext;
+            final PackageManager pm = ctx.getPackageManager();
+            for (String name : IG_LEGACY_ALIASES) {
+                final android.content.ComponentName cn = new android.content.ComponentName(ctx.getPackageName(), "uz.unnarsx.cherrygram." + name);
+                if (pm.getComponentEnabledSetting(cn) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
+                    igLegacyWasOn = true;
+                    pm.setComponentEnabledSetting(cn, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+                }
+            }
+        } catch (Exception ignore) {
+        }
+        if (igLegacyWasOn) {
+            setIcon(LauncherIcon.CHERRY);
+            return;
+        }
         for (LauncherIcon icon : LauncherIcon.values()) {
             if (isEnabled(icon)) {
                 return;

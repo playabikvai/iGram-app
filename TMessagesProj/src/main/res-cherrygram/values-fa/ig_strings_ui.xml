@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <string name="IG_LoginYourPhone">شماره تلفن شما</string>
-    <string name="IG_LoginEnterPhone">شماره تلفن خود را وارد کنید</string>
-    <string name="IG_LoginEnterPhonePasskey">شماره تلفن خود را وارد کنید\nیا **با Passkey وارد شوید >**</string>
-</resources>

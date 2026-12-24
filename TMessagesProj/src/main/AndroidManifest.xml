@@ -169,6 +169,142 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity-alias>
 
+        <!-- iGram: launcher icons Cherrygram had and iGram dropped. Kept (disabled, default icon) so a user who picked one
+             before updating still has a launcher entry; the app moves them back to the default icon on start. -->
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_Aqua"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_Dark_Bra"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_Dark_NY"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_Palms"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_Palms_Bra"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_Turbo"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_Violet_Sunset_Bra"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.CG_Icon_White_Cherry_Bra"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.NoxIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.PremiumIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:enabled="false"
+            android:name="uz.unnarsx.cherrygram.TurboIcon"
+            android:targetActivity="org.telegram.ui.LaunchActivity"
+            android:icon="@mipmap/ig_launcher_default"
+            android:roundIcon="@mipmap/ig_launcher_default"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+
         <activity-alias
             android:enabled="false"
             android:name="uz.unnarsx.cherrygram.CG_Icon_Lavanda"

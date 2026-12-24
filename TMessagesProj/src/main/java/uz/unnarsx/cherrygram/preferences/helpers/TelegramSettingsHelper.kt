@@ -430,7 +430,7 @@ class TelegramSettingsHelper(
         items.add(
             SettingsActivity.SettingCell.Factory.of(
                 1390,
-                0xFFE54C7F.toInt(), 0xFFA33156.toInt(),
+                0xFF0A84FF.toInt(), 0xFF0A84FF.toInt(),
                 if (CGResourcesHelper.isAnyOfBraIconsEnabled()) R.drawable.cg_settings_bra else R.drawable.cg_settings,
                 getString(R.string.CGP_AdvancedSettings)
             )

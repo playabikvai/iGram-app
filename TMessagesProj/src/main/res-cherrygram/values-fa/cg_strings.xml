@@ -64,7 +64,7 @@
     <string name="IG_EditHistoryKeep">نگه‌داشتن تاریخچهٔ ویرایش</string>
     <string name="IG_EditHistoryKeep_Desc">نسخه‌های قبلی پیام‌های ویرایش‌شده روی این دستگاه ذخیره می‌شوند. برای دیدنشان روی «ویرایش‌شده» در پیام بزنید</string>
     <string name="IG_GhostShake">تکان دادن برای حالت روح</string>
-    <string name="IG_GhostShake_Desc">با تکان دادن محکم گوشی، حالت روح روشن یا خاموش می‌شود</string>
+    <string name="IG_GhostShake_Desc">با دو بار تکان شدید پشت‌سرهم، حالت روح روشن یا خاموش می‌شود</string>
     <string name="IG_GhostBackTap">دو ضربه به پشت گوشی برای حالت روح</string>
     <string name="IG_GhostBackTap_Desc">دو بار به پشت گوشی ضربه بزنید (آزمایشی؛ ممکن است با تکان‌های ناگهانی هم فعال شود)</string>
     <string name="IG_GuestMode">حالت مهمان</string>
@@ -96,4 +96,8 @@
     <string name="IG_SummaryDownloading">مدل روی دستگاه برای بار اول آماده می‌شود. ممکن است کمی طول بکشد…</string>
     <string name="IG_SummaryFailed">الان نشد این چت را خلاصه کرد. بعداً دوباره امتحان کنید.</string>
     <string name="IG_SummaryFooter">روی همین گوشی با Gemini Nano ساخته شد. خلاصه‌ها به انگلیسی‌اند؛ چیزی به جایی فرستاده نشد.</string>
+    <!-- iGram UI (moved from ig_strings_ui.xml) -->
+    <string name="IG_LoginYourPhone">شماره تلفن شما</string>
+    <string name="IG_LoginEnterPhone">شماره تلفن خود را وارد کنید</string>
+    <string name="IG_LoginEnterPhonePasskey">شماره تلفن خود را وارد کنید\nیا **با Passkey وارد شوید >**</string>
 </resources>

@@ -33416,6 +33416,27 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
 
+            // iGram Trash: a kept (deleted by them) message offers Forward instead of Reply; it is not on the server
+            if (selectedObject != null && selectedObject.igramDeleted) {
+                final int fwdIdx = options.indexOf(OPTION_FORWARD);
+                final int replyIdx = options.indexOf(OPTION_REPLY);
+                if (replyIdx >= 0) {
+                    if (fwdIdx >= 0) {
+                        options.remove(replyIdx);
+                        items.remove(replyIdx);
+                        icons.remove(replyIdx);
+                    } else {
+                        options.set(replyIdx, OPTION_FORWARD);
+                        items.set(replyIdx, LocaleController.getString(R.string.Forward));
+                        icons.set(replyIdx, R.drawable.msg_forward);
+                    }
+                } else if (fwdIdx < 0) {
+                    options.add(0, OPTION_FORWARD);
+                    items.add(0, LocaleController.getString(R.string.Forward));
+                    icons.add(0, R.drawable.msg_forward);
+                }
+            }
+
             if (suggestEdit) {
                 items.clear();
                 options.clear();
@@ -37023,6 +37044,29 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean didSelectDialogs(DialogsActivity fragment, ArrayList<MessagesStorage.TopicKey> dids, CharSequence message, boolean param, boolean notify, int scheduleDate, int scheduleRepeatPeriod, TopicsFragment topicsFragment) {
+        // iGram Trash: a message deleted by the other side no longer exists on the server, so a server forward would
+        // fail. It is sent again as a new message from my name (text always; media while Telegram still holds the file).
+        if (forwardingMessage != null && forwardingMessage.igramDeleted && dids != null && !dids.isEmpty()) {
+            final MessageObject igramKept = forwardingMessage;
+            forwardingMessage = null;
+            forwardingMessageGroup = null;
+            for (int a = 0; a < dids.size(); a++) {
+                final long did = dids.get(a).dialogId;
+                if (message != null && message.length() > 0) {
+                    getSendMessagesHelper().sendMessage(SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, notify, scheduleDate, scheduleRepeatPeriod, null, false));
+                }
+                getSendMessagesHelper().processForwardFromMyName(igramKept, did, 0, 0, null);
+            }
+            if (fragment.resetDelegate) {
+                fragment.setDelegate(null);
+            }
+            fragment.finishFragment();
+            createUndoView();
+            if (undoView != null) {
+                undoView.showWithAction(dids.size() == 1 ? dids.get(0).dialogId : 0, UndoView.ACTION_FWD_MESSAGES, 1, dids.size() == 1 ? null : dids.size(), null, null);
+            }
+            return true;
+        }
         if ((messagePreviewParams == null && (!fragment.isQuote || replyingMessageObject == null) || fragment.isQuote && replyingMessageObject == null) && forwardingMessage == null && selectedMessagesIds[0].size() == 0 && selectedMessagesIds[1].size() == 0) {
             return false;
         }
