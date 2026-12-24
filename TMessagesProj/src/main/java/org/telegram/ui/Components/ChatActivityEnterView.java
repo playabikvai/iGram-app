@@ -4425,7 +4425,9 @@ public class ChatActivityEnterView extends FrameLayout implements
 
                 @Override
                 public boolean onTouchEvent(MotionEvent event) {
-                    if (bounce != null) {
+                    // iGram: on Liquidum glass the circle's GlassPress is the press; the old bounce would shrink the
+                    // glyph while the glass swells
+                    if (bounce != null && !org.telegram.ui.Components.liquidum.LiquidumSurface.isLiquid()) {
                         if (isEnabled() && getAlpha() >= 0.5f) {
                             switch (event.getAction()) {
                                 case MotionEvent.ACTION_DOWN:
