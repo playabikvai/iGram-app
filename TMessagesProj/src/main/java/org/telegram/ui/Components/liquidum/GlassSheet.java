@@ -80,7 +80,9 @@ public class GlassSheet extends BottomSheet {
         return dark ? 0xF2FFFFFF : 0xFF000000;
     }
 
-    public GlassSheet setTitle(CharSequence title) {
+    /** iGram: overrides BottomSheet.setTitle (void); the title is GlassSheet's own view, not BottomSheet's. */
+    @Override
+    public void setTitle(CharSequence title) {
         if (titleView == null) {
             titleView = new TextView(getContext());
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17);
@@ -94,7 +96,6 @@ public class GlassSheet extends BottomSheet {
             column.addView(titleView, 0, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 30, 22, 30, 0));
         }
         titleView.setText(title);
-        return this;
     }
 
     /** The sheet's text, in a scroll as tall as the medium detent leaves; it can be selected. */
