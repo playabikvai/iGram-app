@@ -88,6 +88,7 @@ import org.telegram.utils.glass.source.GlassSourceColor;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.ui.Components.chat.ViewPositionWatcher;
 import org.telegram.ui.Components.glass.GlassTabView;
+import org.telegram.ui.Components.liquidum.GlassMenuStyle;
 import org.telegram.ui.Stories.recorder.HintView2;
 import org.telegram.ui.Wallet.WalletActivity;
 
@@ -289,6 +290,16 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
                 checkUi_tabsPosition();
                 checkUi_fadeView();
                 blur3_updateFragmentsGlass();
+                if (changed) {
+                    blur3_invalidateBlur();
+                    if (tabsViewBackground != null) {
+                        tabsViewBackground.invalidateDisplayList();
+                    }
+                    if (searchButtonBackground != null) {
+                        searchButtonBackground.invalidateDisplayList();
+                    }
+                    invalidate();
+                }
             }
 
             @Override
@@ -875,7 +886,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         o.translate(-dp(8), -dp(4));
         o.setGravity(Gravity.LEFT);
 
-        final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(28), getThemedColor(Theme.key_windowBackgroundWhite));
+        final ShapeDrawable bg = Theme.createRoundRectDrawable(dp(GlassMenuStyle.RADIUS), getThemedColor(Theme.key_windowBackgroundWhite));
         bg.getPaint().setShadowLayer(dp(6), 0, dp(1), Theme.multAlpha(0xFF000000, 0.15f));
         o.setScrimViewBackground(bg);
         o.show();
