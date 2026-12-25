@@ -20,7 +20,13 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.graphics.Color;
+import android.graphics.drawable.ShapeDrawable;
+import android.graphics.drawable.shapes.OvalShape;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextUtils;
+import android.text.style.ImageSpan;
 
 import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.AndroidUtilities;
@@ -58,6 +64,8 @@ public final class IGramTrash {
     public static final int DEFAULT_DAYS = 30;
     public static final int[] DAYS_OPTIONS = {1, 3, 7, 14, 30, 60, 90, 180, 365};
     private static final int MAX_ROWS = 10000;
+    private static final long MAX_TOTAL_MEDIA_BYTES = 500L * 1024 * 1024;
+    private static final long CLEAN_INTERVAL_MS = 10L * 60 * 1000;
 
     public static final int MEDIA_NONE = 0;
     public static final int MEDIA_PHOTO = 1;
@@ -75,6 +83,7 @@ public final class IGramTrash {
     private static final SQLiteDatabase[] dbs = new SQLiteDatabase[UserConfig.MAX_ACCOUNT_COUNT];
     private static final long[] dbUserIds = new long[UserConfig.MAX_ACCOUNT_COUNT];
     private static final boolean[] cleaned = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final long[] lastCleanAt = new long[UserConfig.MAX_ACCOUNT_COUNT];
     private static final LinkedHashSet<String> mine = new LinkedHashSet<>();
     /** Like {@link #mine}, but not consumed by capture: ChatActivity asks it after the storage thread took the entry. */
     private static final LinkedHashSet<String> mineRecent = new LinkedHashSet<>();
@@ -128,6 +137,52 @@ public final class IGramTrash {
     public static void setDays(int account, int days) {
         prefs().edit().putInt("days_" + storageKey(account), days).apply();
         queue.postRunnable(() -> clean(account));
+    }
+
+    /** True when a new deleted or timed message has been captured since Trash was last opened. */
+    public static boolean hasUnread(int account) {
+        try {
+            return prefs().getBoolean("unread_" + storageKey(account), false);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** Clears the Trash unread dot for this account (userId-keyed). */
+    public static void markSeen(int account) {
+        try {
+            final String key = "unread_" + storageKey(account);
+            if (prefs().getBoolean(key, false)) {
+                prefs().edit().putBoolean(key, false).apply();
+            }
+        } catch (Throwable ignore) {
+        }
+    }
+
+    private static void markUnread(int account) {
+        try {
+            prefs().edit().putBoolean("unread_" + storageKey(account), true).apply();
+        } catch (Throwable ignore) {
+        }
+    }
+
+    /** Appends a small blue unread dot to a Trash menu/row title when unread messages exist. */
+    public static CharSequence titleWithUnreadDot(int account, CharSequence title) {
+        if (!hasUnread(account) || TextUtils.isEmpty(title)) {
+            return title;
+        }
+        try {
+            final SpannableStringBuilder ssb = new SpannableStringBuilder(title);
+            ssb.append("  .");
+            final int size = AndroidUtilities.dp(7);
+            final ShapeDrawable dot = new ShapeDrawable(new OvalShape());
+            dot.getPaint().setColor(Color.parseColor("#007AFF"));
+            dot.setBounds(0, 0, size, size);
+            ssb.setSpan(new ImageSpan(dot, ImageSpan.ALIGN_CENTER), ssb.length() - 1, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            return ssb;
+        } catch (Throwable e) {
+            return title;
+        }
     }
 
     // ---- who deleted ------------------------------------------------------------------------------
@@ -312,6 +367,7 @@ public final class IGramTrash {
                     }
                 }
                 db.setTransactionSuccessful();
+                markUnread(account);
             } catch (Throwable e) {
                 FileLog.e(e);
             } finally {
@@ -320,8 +376,10 @@ public final class IGramTrash {
                 } catch (Throwable ignore) {
                 }
             }
-            if (!cleaned[account]) {
+            final long nowMs = System.currentTimeMillis();
+            if (!cleaned[account] || nowMs - lastCleanAt[account] > CLEAN_INTERVAL_MS) {
                 cleaned[account] = true;
+                lastCleanAt[account] = nowMs;
                 clean(account);
             }
         });
@@ -396,6 +454,53 @@ public final class IGramTrash {
             final String where = "deleted_at < " + border + " OR id NOT IN (SELECT id FROM trash ORDER BY id DESC LIMIT " + MAX_ROWS + ")";
             deleteFilesWhere(db, where, null);
             db.execSQL("DELETE FROM trash WHERE " + where);
+            enforceMediaStorageCap(account, db);
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
+    /** Prunes oldest media-bearing trash rows safely if cached files exceed MAX_TOTAL_MEDIA_BYTES. */
+    private static void enforceMediaStorageCap(int account, SQLiteDatabase db) {
+        try {
+            final File dir = mediaDir(account);
+            final File[] files = dir.listFiles();
+            if (files == null || files.length == 0) {
+                return;
+            }
+            long total = 0;
+            for (int i = 0; i < files.length; i++) {
+                total += files[i].length();
+            }
+            if (total <= MAX_TOTAL_MEDIA_BYTES) {
+                return;
+            }
+            final ArrayList<Long> pruneIds = new ArrayList<>();
+            Cursor c = null;
+            try {
+                c = db.rawQuery("SELECT id, media_path FROM trash WHERE media_path IS NOT NULL ORDER BY deleted_at ASC, id ASC", null);
+                while (c.moveToNext() && total > MAX_TOTAL_MEDIA_BYTES) {
+                    final long id = c.getLong(0);
+                    final String path = c.getString(1);
+                    if (path != null) {
+                        final File f = new File(path);
+                        final long len = f.exists() ? f.length() : 0;
+                        try {
+                            f.delete();
+                        } catch (Throwable ignore) {
+                        }
+                        total -= len;
+                    }
+                    pruneIds.add(id);
+                }
+            } finally {
+                if (c != null) {
+                    c.close();
+                }
+            }
+            if (!pruneIds.isEmpty()) {
+                db.execSQL("DELETE FROM trash WHERE id IN (" + TextUtils.join(",", pruneIds) + ")");
+            }
         } catch (Throwable e) {
             FileLog.e(e);
         }
@@ -597,7 +702,9 @@ public final class IGramTrash {
                         cv.put("data", data);
                         cv.put("timed", 1);
                         cv.put("deleted", 0);
-                        db.insertWithOnConflict("trash", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                        if (db.insertWithOnConflict("trash", null, cv, SQLiteDatabase.CONFLICT_IGNORE) != -1) {
+                            markUnread(account);
+                        }
                         if (existing != null && existing.exists()) {
                             copyQueue.postRunnable(() -> {
                                 final String path = copyFile(account, existing, dialogId, mid);
@@ -850,13 +957,17 @@ public final class IGramTrash {
                     clean(account);
                     final String order;
                     switch (sort) {
-                        case SORT_OLDEST_DELETION: order = "MIN(deleted_at) ASC"; break;
-                        case SORT_SENT_DATE: order = "MAX(date) DESC"; break;
-                        case SORT_MOST_MESSAGES: order = "COUNT(*) DESC, MAX(deleted_at) DESC"; break;
-                        default: order = "MAX(deleted_at) DESC"; break;
+                        case SORT_OLDEST_DELETION: order = "g.min_del ASC"; break;
+                        case SORT_SENT_DATE: order = "g.max_date DESC"; break;
+                        case SORT_MOST_MESSAGES: order = "g.cnt DESC, g.max_del DESC"; break;
+                        default: order = "g.max_del DESC"; break;
                     }
-                    c = db.rawQuery("SELECT dialog_id, COUNT(*), MAX(deleted_at), MIN(deleted_at), MAX(date), MAX(id), GROUP_CONCAT(LOWER(text), ' ') FROM trash GROUP BY dialog_id ORDER BY " + order, null);
-                    final ArrayList<Long> lastIds = new ArrayList<>();
+                    final String sql = "SELECT g.dialog_id, g.cnt, g.max_del, g.min_del, g.max_date, "
+                            + "SUBSTR(t.text, 1, 200), t.media, t.by_me, t.timed, LOWER(SUBSTR(COALESCE(t.text, ''), 1, 200)) "
+                            + "FROM (SELECT dialog_id, COUNT(*) AS cnt, MAX(deleted_at) AS max_del, MIN(deleted_at) AS min_del, "
+                            + "MAX(date) AS max_date, MAX(id) AS last_id FROM trash GROUP BY dialog_id) g "
+                            + "LEFT JOIN trash t ON t.id = g.last_id ORDER BY " + order;
+                    c = db.rawQuery(sql, null);
                     while (c.moveToNext()) {
                         final DialogSummary d = new DialogSummary();
                         d.dialogId = c.getLong(0);
@@ -864,25 +975,12 @@ public final class IGramTrash {
                         d.lastDeletedAt = c.getInt(2);
                         d.firstDeletedAt = c.getInt(3);
                         d.lastSentDate = c.getInt(4);
-                        d.allText = c.getString(6);
-                        lastIds.add(c.getLong(5));
+                        d.lastText = c.getString(5);
+                        d.lastMedia = c.getInt(6);
+                        d.lastByMe = c.getInt(7) != 0;
+                        d.lastTimed = c.getInt(8) != 0;
+                        d.allText = c.getString(9);
                         list.add(d);
-                    }
-                    c.close();
-                    c = null;
-                    for (int i = 0; i < list.size(); i++) {
-                        final Cursor l = db.rawQuery("SELECT text, media, by_me, timed FROM trash WHERE id = ?", new String[]{String.valueOf(lastIds.get(i))});
-                        try {
-                            if (l.moveToNext()) {
-                                final DialogSummary d = list.get(i);
-                                d.lastText = l.getString(0);
-                                d.lastMedia = l.getInt(1);
-                                d.lastByMe = l.getInt(2) != 0;
-                                d.lastTimed = l.getInt(3) != 0;
-                            }
-                        } finally {
-                            l.close();
-                        }
                     }
                 } catch (Throwable e) {
                     FileLog.e(e);
