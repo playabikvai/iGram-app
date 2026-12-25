@@ -880,7 +880,7 @@ public class SettingsActivity extends BaseFragment implements NotificationCenter
         telegramSettingsHelper.injectAccounts(adapter, items, accountNumbers, getUserConfig().getCurrentUser());
         telegramSettingsHelper.injectCherryItems(items, getUserConfig().getCurrentUser());
         // iGram: direct Trash row
-        items.add(SettingCell.Factory.of(1720, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.msg_delete, getString(R.string.IG_TrashOpen)));
+        items.add(SettingCell.Factory.of(1720, IconBackgroundColors.RED.top, IconBackgroundColors.RED.bottom, R.drawable.msg_delete, ply.igram.trash.IGramTrash.titleWithUnreadDot(currentAccount, getString(R.string.IG_TrashOpen))));
         items.add(UItem.asShadow(null));
 
         items.add(SettingCell.Factory.of(2, IconBackgroundColors.ORANGE.top, IconBackgroundColors.ORANGE.bottom, R.drawable.settings_chat, getString(R.string.SettingsChat), getString(R.string.SettingsChatInfo)));
