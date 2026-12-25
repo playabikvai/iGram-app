@@ -55,6 +55,8 @@ object CherrygramAppearanceConfig {
     var oneUI_SwitchStyle by sharedPreferences.boolean("AP_OneUI_SwitchStyle", true)
     var disableDividers by sharedPreferences.boolean("AP_DisableDividers", true)
     var iosSections by sharedPreferences.boolean("AP_IOSSections", true)
+    var wallpaperBubbles by sharedPreferences.boolean("IG_WallpaperBubbles", true)
+    var screenshotTag by sharedPreferences.boolean("IG_ScreenshotTag", false)
 
     const val GLARE_EFFECTS_DISABLE = 0
     const val GLARE_EFFECTS_DEFAULT = 1
