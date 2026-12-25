@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- iGram New Phase 4 strings -->
+    <string name="IG_WallpaperBubbles">Wallpaper Bubbles</string>
+    <string name="IG_WallpaperBubbles_Desc">Color outgoing message bubbles with a vivid multi-color gradient extracted live from the active chat wallpaper.</string>
+    <string name="IG_ScreenshotTag">Screenshot Tag</string>
+    <string name="IG_ScreenshotTag_Desc">Replace the status bar on newly saved screenshots with an iOS-style Telegram pill tag.</string>
+    <string name="IG_ScreenshotTag_Preview">Preview</string>
+    <string name="IG_ScreenshotTag_Saved">Tagged screenshot saved</string>
+</resources>
