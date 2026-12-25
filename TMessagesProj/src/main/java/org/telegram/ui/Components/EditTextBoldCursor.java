@@ -54,6 +54,7 @@ import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.TextView;
 
@@ -437,9 +438,24 @@ public class EditTextBoldCursor extends EditTextEffects {
         igCaretReset = LiquidumCaret.now();
     }
 
+    private boolean igIsImeVisible() {
+        if (!getShowSoftInputOnFocus()) {
+            return true;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            final WindowInsets insets = getRootWindowInsets();
+            return insets == null || insets.isVisible(WindowInsets.Type.ime());
+        }
+        return true;
+    }
+
     private boolean igCaretShouldDraw() {
         final int start = getSelectionStart();
-        return isFocused() && isCursorVisible() && start >= 0 && start == getSelectionEnd() && getLayout() != null;
+        final boolean shouldDraw = isFocused() && isCursorVisible() && start >= 0 && start == getSelectionEnd() && getLayout() != null && igIsImeVisible();
+        if (!shouldDraw) {
+            removeCallbacks(igCaretInvalidate);
+        }
+        return shouldDraw;
     }
 
     /** The caret's opacity now; schedules the next change of it (one post, no per-frame redraw). */
@@ -1339,6 +1355,7 @@ public class EditTextBoldCursor extends EditTextEffects {
     @Override
     protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
+        removeCallbacks(igCaretInvalidate);
         attachedToWindow = null;
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             Choreographer60FpsContent.getInstance().removeFrameCallback(invalidateCallback);
