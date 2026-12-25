@@ -75,6 +75,12 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
     private Paint innerPaint1;
     private Paint outerPaint1;
+    private final Paint neoThumbPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint neoThumbShadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    {
+        neoThumbPaint.setColor(0xFFFFFFFF);
+        neoThumbShadowPaint.setColor(0x24000000);
+    }
     private int thumbSize;
     private int selectorWidth;
     private int thumbX;
@@ -468,7 +474,9 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
 
         float centerY = getMeasuredHeight() / 2f;
         float left = selectorWidth / 2f, right = getMeasuredWidth() - selectorWidth / 2;
-        float top = centerY - AndroidUtilities.dp(lineWidthDp) / 2f, bottom = centerY + AndroidUtilities.dp(lineWidthDp) / 2f;
+        final boolean neoSlider = isNeoSlider();
+        final float trackHeight = AndroidUtilities.dp(neoSlider ? 6 : lineWidthDp);
+        float top = centerY - trackHeight / 2f, bottom = centerY + trackHeight / 2f;
 
         rect.set(left, top, right, bottom);
         drawProgressBar(canvas, rect, innerPaint1);
@@ -535,7 +543,21 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
             }
         }
 
-        if (transitionProgress < 1f) {
+        if (neoSlider) {
+            final float pressT = Math.max(0f, Math.min(1f, (currentRadius - AndroidUtilities.dp(6)) / (float) Math.max(1, AndroidUtilities.dp(2))));
+            final float neoScale = 1f + 0.08f * pressT;
+            final float cy = y + thumbSize / 2f;
+            if (transitionProgress < 1f) {
+                final float oldCircleProgress = 1f - Easings.easeInQuad.getInterpolation(Math.min(1f, transitionProgress * 3f));
+                final float newCircleProgress = Easings.easeOutQuad.getInterpolation(transitionProgress);
+                if (oldCircleProgress > 0f) {
+                    drawNeoThumb(canvas, transitionThumbX + selectorWidth / 2f, cy, neoScale * oldCircleProgress);
+                }
+                drawNeoThumb(canvas, thumbX + selectorWidth / 2f, cy, neoScale * newCircleProgress);
+            } else {
+                drawNeoThumb(canvas, thumbX + selectorWidth / 2f, cy, neoScale);
+            }
+        } else if (transitionProgress < 1f) {
             final float oldCircleProgress = 1f - Easings.easeInQuad.getInterpolation(Math.min(1f, transitionProgress * 3f));
             final float newCircleProgress = Easings.easeOutQuad.getInterpolation(transitionProgress);
             if (oldCircleProgress > 0f) {
@@ -673,8 +695,23 @@ public class SeekBarView extends FrameLayout implements Theme.Colorable {
         });
     }
 
+    private boolean isNeoSlider() {
+        return !twoSided && (timestamps == null || timestamps.isEmpty());
+    }
+
+    private void drawNeoThumb(Canvas canvas, float cx, float cy, float scale) {
+        float w = AndroidUtilities.dp(37) * scale;
+        float h = AndroidUtilities.dp(24) * scale;
+        float r = h / 2f;
+        float shadowOffY = AndroidUtilities.dpf2(1.5f);
+        rect.set(cx - w / 2f, cy - h / 2f + shadowOffY, cx + w / 2f, cy + h / 2f + shadowOffY);
+        canvas.drawRoundRect(rect, r, r, neoThumbShadowPaint);
+        rect.set(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        canvas.drawRoundRect(rect, r, r, neoThumbPaint);
+    }
+
     private void drawProgressBar(Canvas canvas, RectF rect, Paint paint) {
-        float radius = AndroidUtilities.dp(2);
+        float radius = AndroidUtilities.dp(isNeoSlider() ? 3 : 2);
         if (timestamps == null || timestamps.isEmpty()) {
             canvas.drawRoundRect(rect, radius, radius, paint);
         } else {
