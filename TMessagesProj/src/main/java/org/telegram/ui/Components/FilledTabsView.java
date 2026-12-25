@@ -17,7 +17,15 @@ public class FilledTabsView extends View {
 
     private final Paint backgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectedPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lensRimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint lensShinePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path selectedPath = new Path();
+    {
+        lensRimPaint.setStyle(Paint.Style.STROKE);
+        lensRimPaint.setStrokeWidth(AndroidUtilities.dpf2(0.8f));
+        lensRimPaint.setColor(0x52FFFFFF);
+        lensShinePaint.setColor(0x1CFFFFFF);
+    }
 
     private int textColor = 0xFFFFFFFF;
     private int selectedTextColor = 0xFFFFFFFF;
@@ -128,10 +136,26 @@ public class FilledTabsView extends View {
 
         drawTabsText(canvas, textLeft, H, textColor);
 
+        final float frac = Math.abs(selectedTabIndex - Math.round(selectedTabIndex));
+        final float movingT = Math.min(1f, frac * 2f);
         canvas.save();
         canvas.clipPath(selectedPath);
+        if (movingT > 0.01f) {
+            final float cx = (left + right) / 2f;
+            final float cy = (top + bottom) / 2f;
+            final float mag = 1f + 0.06f * movingT;
+            canvas.scale(mag, mag, cx, cy);
+        }
         drawTabsText(canvas, textLeft, H, selectedTextColor);
+        if (movingT > 0.01f) {
+            lensShinePaint.setAlpha((int) (0x24 * movingT));
+            canvas.drawRoundRect(left + dp(4), top + dp(1.5f), right - dp(4), top + (bottom - top) * 0.45f, dp(12), dp(12), lensShinePaint);
+        }
         canvas.restore();
+        if (movingT > 0.01f) {
+            lensRimPaint.setAlpha((int) (0x78 * movingT));
+            canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(14), dp(14), lensRimPaint);
+        }
     }
 
     private void drawTabsText(Canvas canvas, float x, int height, int color) {
