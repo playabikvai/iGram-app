@@ -1,10 +1,11 @@
 /*
- * iGram — incoming bubbles tinted from the chat's wallpaper, as Telegram iOS does. GPL-3.0 (see LICENSE).
+ * iGram — incoming & outgoing bubbles tinted from the chat's wallpaper, as Telegram iOS does. GPL-3.0 (see LICENSE).
  *
- * The open chat's wallpaper gives one mean color (a gradient's colors averaged, a picture's mean pixel, a plain
- * color as it is). Its hue, at a low saturation, colors the incoming bubble: in the dark a deep tone of it, in the
- * light a near-white one, over the theme's own bubble at 85%. A gray wallpaper leaves the theme's bubble as it is.
- * The tint is computed once per wallpaper (never on a frame) and cached for the bubble colors it was asked for.
+ * The open chat's wallpaper gives:
+ *  - One mean color (for incoming bubble hue tinting, keeping light mode crisp white as Telegram iOS does).
+ *  - Four harmonized vivid gradient stops (for outgoing Wallpaper Bubbles, Item 18), updated whenever the
+ *    active chat wallpaper changes or is viewed.
+ * All color math runs once per wallpaper change (never per frame) and caches results for plain and selected states.
  */
 package ply.igram.design;
 
@@ -22,6 +23,8 @@ import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.ChatBackgroundDrawable;
 import org.telegram.ui.Components.BackgroundGradientDrawable;
 
+import uz.unnarsx.cherrygram.core.configs.CherrygramAppearanceConfig;
+
 public final class IGramBubbleTint {
 
     private IGramBubbleTint() {
@@ -32,14 +35,75 @@ public final class IGramBubbleTint {
     /** The wallpaper's mean color, 0: none (the theme's bubble as it is). */
     private static volatile int wallpaperColor;
 
+    /** Cached 4-stop vivid gradient extracted from the active wallpaper for outgoing bubbles. */
+    private static volatile int[] outgoingGradientNormal;
+    private static volatile int[] outgoingGradientSelected;
+    private static volatile Drawable lastWallpaperRef;
+
     public static boolean isEnabled() {
         return true;
     }
 
+    /** Whether Wallpaper Bubbles (outgoing multi-color gradient) is enabled in Appearance preferences. */
+    public static boolean isWallpaperBubblesEnabled() {
+        return CherrygramAppearanceConfig.INSTANCE.getWallpaperBubbles();
+    }
+
+    /** Whether a live wallpaper gradient is available for outgoing bubbles. */
+    public static boolean hasWallpaperGradient() {
+        ensureWallpaperLoaded();
+        return outgoingGradientNormal != null;
+    }
+
+    /** Clears cached gradient & mean color so the next draw re-extracts from the active wallpaper. */
+    public static void clearCache() {
+        wallpaperColor = 0;
+        outgoingGradientNormal = null;
+        outgoingGradientSelected = null;
+        lastWallpaperRef = null;
+        synchronized (HSL) {
+            cacheWall[0] = 0;
+            cacheWall[1] = 0;
+        }
+    }
+
+    /** Lazy fallback when a chat opens before setWallpaper() was called with the active wallpaper. */
+    private static void ensureWallpaperLoaded() {
+        if (outgoingGradientNormal != null) {
+            return;
+        }
+        try {
+            final Drawable cached = Theme.getCachedWallpaperNonBlocking();
+            if (cached != null && cached != lastWallpaperRef) {
+                setWallpaper(cached);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+    }
+
     /** The open chat's wallpaper changed. */
     public static void setWallpaper(Drawable drawable) {
+        lastWallpaperRef = drawable;
         final int color = meanColor(drawable);
         wallpaperColor = color;
+        final int[] rawStops = extractStops(drawable, color);
+        if (rawStops != null && rawStops.length >= 2) {
+            outgoingGradientNormal = buildVividGradient(rawStops, false);
+            outgoingGradientSelected = buildVividGradient(rawStops, true);
+        } else {
+            outgoingGradientNormal = null;
+            outgoingGradientSelected = null;
+        }
+    }
+
+    /** Returns the 4-color vivid gradient for outgoing bubbles ([color, grad1, grad2, grad3]), or null. */
+    public static int[] getOutgoingGradient(boolean selected) {
+        if (!isWallpaperBubblesEnabled()) {
+            return null;
+        }
+        ensureWallpaperLoaded();
+        return selected ? outgoingGradientSelected : outgoingGradientNormal;
     }
 
     private static final float[] HSL = new float[3];
@@ -85,6 +149,138 @@ public final class IGramBubbleTint {
             cacheResult[slot] = result;
             return result;
         }
+    }
+
+    private static int[] extractStops(Drawable drawable, int fallbackMean) {
+        try {
+            if (drawable == null) {
+                return null;
+            }
+            if (drawable instanceof ChatBackgroundDrawable) {
+                return extractStops(((ChatBackgroundDrawable) drawable).getDrawable(true), fallbackMean);
+            }
+            if (drawable instanceof org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable) {
+                final int[] colors = ((org.telegram.utils.wallpaper.drawable.MotionBackgroundDrawable) drawable).getColors();
+                return normalizeToFour(colors, fallbackMean);
+            }
+            if (drawable instanceof BackgroundGradientDrawable) {
+                final int[] colors = ((BackgroundGradientDrawable) drawable).getColorsList();
+                return normalizeToFour(colors, fallbackMean);
+            }
+            if (drawable instanceof BitmapDrawable) {
+                final Bitmap bitmap = ((BitmapDrawable) drawable).getBitmap();
+                if (bitmap != null && !bitmap.isRecycled()) {
+                    return sampleQuadrants(bitmap, fallbackMean);
+                }
+            }
+            if (drawable instanceof ColorDrawable) {
+                final int c = ((ColorDrawable) drawable).getColor() | 0xFF000000;
+                return makeAnalogousStops(c);
+            }
+        } catch (Throwable e) {
+            FileLog.e(e);
+        }
+        return fallbackMean != 0 ? makeAnalogousStops(fallbackMean) : null;
+    }
+
+    private static int[] normalizeToFour(int[] colors, int fallbackMean) {
+        if (colors == null || colors.length == 0) {
+            return fallbackMean != 0 ? makeAnalogousStops(fallbackMean) : null;
+        }
+        int valid = 0;
+        for (int c : colors) {
+            if (c != 0) valid++;
+        }
+        if (valid == 0) {
+            return fallbackMean != 0 ? makeAnalogousStops(fallbackMean) : null;
+        }
+        int[] out = new int[4];
+        int idx = 0;
+        for (int c : colors) {
+            if (c != 0 && idx < 4) {
+                out[idx++] = c | 0xFF000000;
+            }
+        }
+        if (idx == 1) {
+            return makeAnalogousStops(out[0]);
+        }
+        while (idx < 4) {
+            out[idx] = out[idx - 1];
+            idx++;
+        }
+        return out;
+    }
+
+    private static int[] sampleQuadrants(Bitmap bitmap, int fallbackMean) {
+        final int w = bitmap.getWidth();
+        final int h = bitmap.getHeight();
+        if (w < 4 || h < 4) {
+            return fallbackMean != 0 ? makeAnalogousStops(fallbackMean) : null;
+        }
+        final int[][] bounds = new int[][] {
+                { 0, 0, w / 2, h / 2 },
+                { w / 2, 0, w, h / 2 },
+                { 0, h / 2, w / 2, h },
+                { w / 2, h / 2, w, h }
+        };
+        final int[] result = new int[4];
+        for (int q = 0; q < 4; q++) {
+            final int x0 = bounds[q][0], y0 = bounds[q][1];
+            final int x1 = bounds[q][2], y1 = bounds[q][3];
+            final int stepX = Math.max(1, (x1 - x0) / 6);
+            final int stepY = Math.max(1, (y1 - y0) / 6);
+            long r = 0, g = 0, b = 0;
+            int n = 0;
+            for (int y = y0; y < y1; y += stepY) {
+                for (int x = x0; x < x1; x += stepX) {
+                    final int px = bitmap.getPixel(x, y);
+                    r += Color.red(px);
+                    g += Color.green(px);
+                    b += Color.blue(px);
+                    n++;
+                }
+            }
+            result[q] = n > 0 ? Color.rgb((int) (r / n), (int) (g / n), (int) (b / n)) : (fallbackMean != 0 ? fallbackMean : 0xFF0A84FF);
+        }
+        return result;
+    }
+
+    private static int[] makeAnalogousStops(int seed) {
+        final float[] hsl = new float[3];
+        ColorUtils.colorToHSL(seed | 0xFF000000, hsl);
+        final float baseH = hsl[0];
+        final float baseS = hsl[1] < 0.12f ? 0.58f : Math.max(0.55f, Math.min(hsl[1], 0.85f));
+        final float[] shifts = new float[] { 0f, 18f, -16f, 34f };
+        final int[] out = new int[4];
+        for (int i = 0; i < 4; i++) {
+            hsl[0] = (baseH + shifts[i] + 360f) % 360f;
+            hsl[1] = baseS;
+            hsl[2] = 0.44f + (i * 0.03f);
+            out[i] = ColorUtils.HSLToColor(hsl) | 0xFF000000;
+        }
+        return out;
+    }
+
+    private static int[] buildVividGradient(int[] rawStops, boolean selected) {
+        final int[] out = new int[4];
+        final float[] hsl = new float[3];
+        final float[] targetL = selected
+                ? new float[] { 0.34f, 0.38f, 0.42f, 0.45f }
+                : new float[] { 0.40f, 0.45f, 0.49f, 0.53f };
+        for (int i = 0; i < 4; i++) {
+            final int c = rawStops[i % rawStops.length] | 0xFF000000;
+            ColorUtils.colorToHSL(c, hsl);
+            // Boost neutral/muted wallpapers slightly so outgoing bubbles stay vivid yet readable under white text
+            if (hsl[1] < 0.15f) {
+                hsl[0] = (212f + i * 14f) % 360f; // crisp iOS blue-violet fallback for monochrome wallpapers
+                hsl[1] = 0.72f;
+            } else {
+                hsl[1] = Math.max(0.58f, Math.min(0.88f, hsl[1] * 1.18f));
+            }
+            hsl[2] = targetL[i];
+            out[i] = ColorUtils.HSLToColor(hsl) | 0xFF000000;
+        }
+        return out;
     }
 
     private static int meanColor(Drawable drawable) {
