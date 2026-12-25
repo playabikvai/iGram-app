@@ -2732,7 +2732,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void drawSelector(Canvas canvas) {
-        if (sectionsItemDecoration != null) {
+        if (sectionsItemDecoration != null || bitmapSectionsItemDecoration != null) {
             canvas.save();
             clipChild(canvas, selectorView);
             selectorDrawable.draw(canvas);
@@ -3904,7 +3904,7 @@ public class RecyclerListView extends RecyclerView implements IBlur3Capture {
     }
 
     private void clipChild(Canvas canvas, View child) {
-        if (bitmapSectionsItemDecoration != null || child == null || !shouldClipChildToSection(child) || !sectionsItemDecoration.isSectionItem.run(child) || !isVisualSectionItem(child))
+        if (child == null || !shouldClipChildToSection(child) || (sectionsItemDecoration != null && !sectionsItemDecoration.isSectionItem.run(child)) || !isVisualSectionItem(child))
             return;
 
         boolean prev, next;
