@@ -46,7 +46,7 @@ public class HorizontalRoundTabsLayout extends HorizontalScrollView {
 
         addView(linearLayout, LayoutHelper.createScroll(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.START));
 
-        textPaint.setTextSize(dp(13));
+        textPaint.setTextSize(dp(13.45f));
         textPaint.setTypeface(AndroidUtilities.bold());
 
         selectorStartX = new AnimatedFloat(() -> {
@@ -131,12 +131,12 @@ public class HorizontalRoundTabsLayout extends HorizontalScrollView {
         );
 
         clipPath.rewind();
-        clipPath.addRoundRect(tmpRect, dp(13), dp(13), Path.Direction.CW);
+        clipPath.addRoundRect(tmpRect, dp(14), dp(14), Path.Direction.CW);
         clipPath.close();
 
         clipPath2.rewind();
         clipPath2.addRect(0, 0, linearLayout.getMeasuredWidth(), getMeasuredHeight(), Path.Direction.CW);
-        clipPath2.addRoundRect(tmpRect, dp(13), dp(13), Path.Direction.CCW);
+        clipPath2.addRoundRect(tmpRect, dp(14), dp(14), Path.Direction.CCW);
         clipPath2.close();
 
         bgPaint.setColor(

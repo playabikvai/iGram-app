@@ -34,7 +34,7 @@ public class FilledTabsView extends View {
         bounds = new RectF[texts.length];
 
         for (int i = 0; i < texts.length; ++i) {
-            tabs[i] = new Text(texts[i], 14, AndroidUtilities.bold());
+            tabs[i] = new Text(texts[i], 13.45f, AndroidUtilities.bold());
             bounds[i] = new RectF();
         }
 
@@ -98,13 +98,13 @@ public class FilledTabsView extends View {
         for (int i = 0; i < tabs.length; ++i)
             w += tabs[i].getWidth();
 
-        float top = (H - dp(36)) / 2f, bottom = (H + dp(36)) / 2f;
+        float top = (H - dp(32)) / 2f, bottom = (H + dp(32)) / 2f;
         final float contentLeft = (W - w) / 2f;
         final float textLeft = contentLeft + dp(4 + 12);
         float x = contentLeft;
 
         AndroidUtilities.rectTmp.set(x, top, x + w, bottom);
-        canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(18), dp(18), backgroundPaint);
+        canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(16), dp(16), backgroundPaint);
 
         x += dp(4 + 12);
         for (int i = 0; i < tabs.length; ++i) {
@@ -112,19 +112,19 @@ public class FilledTabsView extends View {
             x += tabs[i].getWidth() + dp(12 + 12);
         }
 
-        x = (W - w) / 2f + dp(4);
-        top = (H - dp(36 - 8)) / 2f;
-        bottom = (H + dp(36 - 8)) / 2f;
+        x = (W - w) / 2f + dp(2);
+        top = (H - dp(28)) / 2f;
+        bottom = (H + dp(28)) / 2f;
 
         final int l = Utilities.clamp((int) Math.floor(selectedTabIndex), tabs.length - 1, 0);
         final int r = Utilities.clamp((int) Math.ceil(selectedTabIndex), tabs.length - 1, 0);
-        float left = AndroidUtilities.lerp(bounds[l].left + dp(4), bounds[r].left + dp(4), (float) (selectedTabIndex - Math.floor(selectedTabIndex)));
-        float right = AndroidUtilities.lerp(bounds[l].right - dp(4), bounds[r].right - dp(4), (float) (selectedTabIndex - Math.floor(selectedTabIndex)));
+        float left = AndroidUtilities.lerp(bounds[l].left + dp(2), bounds[r].left + dp(2), (float) (selectedTabIndex - Math.floor(selectedTabIndex)));
+        float right = AndroidUtilities.lerp(bounds[l].right - dp(2), bounds[r].right - dp(2), (float) (selectedTabIndex - Math.floor(selectedTabIndex)));
 
         AndroidUtilities.rectTmp.set(left, top, right, bottom);
         selectedPath.rewind();
-        selectedPath.addRoundRect(AndroidUtilities.rectTmp, dp(15), dp(15), Path.Direction.CW);
-        canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(15), dp(15), selectedPaint);
+        selectedPath.addRoundRect(AndroidUtilities.rectTmp, dp(14), dp(14), Path.Direction.CW);
+        canvas.drawRoundRect(AndroidUtilities.rectTmp, dp(14), dp(14), selectedPaint);
 
         drawTabsText(canvas, textLeft, H, textColor);
 

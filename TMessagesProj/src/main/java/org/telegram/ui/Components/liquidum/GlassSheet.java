@@ -63,6 +63,7 @@ public class GlassSheet extends BottomSheet {
         panel = new Panel(context);
         panel.setWillNotDraw(false);
         panel.setClipToPadding(false);
+        panel.setClipChildren(false);
 
         column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
