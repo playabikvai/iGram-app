@@ -25,7 +25,9 @@ object PremiumLicense {
 
     @JvmStatic
     fun isFeatureUnlocked(feature: String): Boolean {
-        return hasLicense(marketplaceOnly = feature != FEATURE_FOLDERS_AT_BOTTOM)
+        // iGram: all local iGram Pro / Cherrygram donor features are unlocked for free.
+        // Server-side Telegram Premium (UserConfig.isPremium()) is intentionally untouched.
+        return true
     }
 
     private fun hasLicense(marketplaceOnly: Boolean): Boolean {
