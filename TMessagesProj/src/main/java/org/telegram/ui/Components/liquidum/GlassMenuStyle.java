@@ -8,7 +8,11 @@ package org.telegram.ui.Components.liquidum;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.util.TypedValue;
+import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
+
+import org.telegram.messenger.LocaleController;
 
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
@@ -44,6 +48,7 @@ public final class GlassMenuStyle {
             return;
         }
         layout.setMinimumWidth(dp(WIDTH));
+        boolean hasIcons = false;
         ActionBarMenuSubItem first = null, last = null;
         for (int i = 0, n = layout.getItemsCount(); i < n; i++) {
             final View child = layout.getItemAt(i);
@@ -56,10 +61,27 @@ public final class GlassMenuStyle {
                 if (item.getTextView() != null) {
                     item.getTextView().setTextSize(TypedValue.COMPLEX_UNIT_DIP, LABEL);
                 }
+                if (item.imageView != null && item.imageView.getVisibility() == View.VISIBLE && item.imageView.getDrawable() != null) {
+                    hasIcons = true;
+                }
                 if (first == null) {
                     first = item;
                 }
                 last = item;
+            }
+        }
+        if (hasIcons) {
+            final int slotPad = dp(43);
+            for (int i = 0, n = layout.getItemsCount(); i < n; i++) {
+                final View child = layout.getItemAt(i);
+                if (child instanceof ActionBarMenuSubItem) {
+                    final ActionBarMenuSubItem item = (ActionBarMenuSubItem) child;
+                    if (item.getTextView() != null && (item.imageView == null || item.imageView.getVisibility() != View.VISIBLE || item.imageView.getDrawable() == null)) {
+                        final int left = LocaleController.isRTL ? item.getTextView().getPaddingLeft() : Math.max(item.getTextView().getPaddingLeft(), slotPad);
+                        final int right = LocaleController.isRTL ? Math.max(item.getTextView().getPaddingRight(), slotPad) : item.getTextView().getPaddingRight();
+                        item.getTextView().setPadding(left, item.getTextView().getPaddingTop(), right, item.getTextView().getPaddingBottom());
+                    }
+                }
             }
         }
         for (int i = 0, n = layout.getItemsCount(); i < n; i++) {
@@ -76,6 +98,72 @@ public final class GlassMenuStyle {
             }
         }
         layout.setEdgeRowsInset(dp(PAD));
+        attachDragToSelect(layout);
+    }
+
+    private static void attachDragToSelect(ActionBarPopupWindow.ActionBarPopupWindowLayout layout) {
+        final ActionBarMenuSubItem[] active = new ActionBarMenuSubItem[1];
+        final int[] loc = new int[2];
+        final View.OnTouchListener listener = (v, event) -> {
+            final int action = event.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                active[0] = (v instanceof ActionBarMenuSubItem) ? (ActionBarMenuSubItem) v : null;
+                return false;
+            }
+            if (action == MotionEvent.ACTION_MOVE) {
+                final float rawX = event.getRawX();
+                final float rawY = event.getRawY();
+                ActionBarMenuSubItem hit = null;
+                for (int i = 0, n = layout.getItemsCount(); i < n; i++) {
+                    final View child = layout.getItemAt(i);
+                    if (!(child instanceof ActionBarMenuSubItem) || child.getVisibility() != View.VISIBLE || !child.isEnabled()) {
+                        continue;
+                    }
+                    child.getLocationOnScreen(loc);
+                    if (rawX >= loc[0] && rawX <= loc[0] + child.getWidth() && rawY >= loc[1] && rawY <= loc[1] + child.getHeight()) {
+                        hit = (ActionBarMenuSubItem) child;
+                        break;
+                    }
+                }
+                if (hit != active[0]) {
+                    if (active[0] != null) {
+                        active[0].setPressed(false);
+                    }
+                    active[0] = hit;
+                    if (hit != null) {
+                        hit.getLocationOnScreen(loc);
+                        hit.drawableHotspotChanged(rawX - loc[0], rawY - loc[1]);
+                        hit.setPressed(true);
+                        hit.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                    }
+                }
+                return hit != null && hit != v;
+            }
+            if (action == MotionEvent.ACTION_UP) {
+                final ActionBarMenuSubItem target = active[0];
+                active[0] = null;
+                if (target != null && target != v) {
+                    target.setPressed(false);
+                    target.performClick();
+                    return true;
+                }
+                return false;
+            }
+            if (action == MotionEvent.ACTION_CANCEL) {
+                if (active[0] != null) {
+                    active[0].setPressed(false);
+                    active[0] = null;
+                }
+                return false;
+            }
+            return false;
+        };
+        for (int i = 0, n = layout.getItemsCount(); i < n; i++) {
+            final View child = layout.getItemAt(i);
+            if (child instanceof ActionBarMenuSubItem && child.isClickable()) {
+                child.setOnTouchListener(listener);
+            }
+        }
     }
 
     private static int firstVisible(ActionBarPopupWindow.ActionBarPopupWindowLayout layout) {
