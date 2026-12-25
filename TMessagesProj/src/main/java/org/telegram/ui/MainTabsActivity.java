@@ -469,6 +469,7 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabsView.addTabToIgnoreClick(tabs[INDEX_CHATS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_NEWS]);
+        tabs[INDEX_CONTACTS] = tabs[INDEX_CONTACTS];
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
@@ -805,6 +806,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     public boolean openAccountSelector(View button) {
+        if (ply.igram.guest.IGramGuest.blocksAccountSwitch(currentAccount)) {
+            ply.igram.guest.IGramGuest.toastBlocked(getContext());
+            return true;
+        }
         final ArrayList<Integer> accountNumbers = new ArrayList<>();
 
         accountNumbers.clear();
@@ -1988,6 +1993,10 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void switchToNextAccount() {
+        if (ply.igram.guest.IGramGuest.blocksAccountSwitch(currentAccount)) {
+            ply.igram.guest.IGramGuest.toastBlocked(getContext());
+            return;
+        }
         final ArrayList<Integer> accountNumbers = new ArrayList<>();
 
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) {
