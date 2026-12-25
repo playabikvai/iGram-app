@@ -55,6 +55,9 @@ public final class IGramGhost {
     private static final boolean[] stories = new boolean[N];
     private static final boolean[] readOnReply = new boolean[N];
     private static final int[] onlineDelay = new int[N];
+    private static final long[] loadedUserId = new long[N];
+    private static final long[] lastPreemptiveOfflineMs = new long[N];
+    private static final java.util.concurrent.ConcurrentHashMap<String, Integer> pendingReplies = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** Requests iGram itself sends on purpose (read on reply) pass the filter once. */
     private static final Set<TLObject> allowOnce = Collections.synchronizedSet(Collections.newSetFromMap(new IdentityHashMap<TLObject, Boolean>()));
@@ -66,8 +69,24 @@ public final class IGramGhost {
         return ApplicationLoader.applicationContext.getSharedPreferences("igram_ghost", Context.MODE_PRIVATE);
     }
 
+    private static long userId(int account) {
+        if (!valid(account)) {
+            return 0;
+        }
+        try {
+            return UserConfig.getInstance(account).getClientUserId();
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    private static String storageKey(int account) {
+        final long uid = userId(account);
+        return uid != 0 ? "u" + uid : "s" + account;
+    }
+
     private static String key(String option, int account) {
-        return option + "_" + account;
+        return option + "_" + storageKey(account);
     }
 
     private static boolean valid(int account) {
@@ -75,21 +94,45 @@ public final class IGramGhost {
     }
 
     private static synchronized void ensure(int account) {
-        if (loaded[account]) {
+        final long uid = userId(account);
+        if (loaded[account] && loadedUserId[account] == uid) {
             return;
         }
+        // Account slot changed user (logout + login): cancel stale runnables & reset defaults before loading new userId.
+        if (loaded[account] && loadedUserId[account] != uid) {
+            lastResumeSeen[account] = 0;
+            lastPreemptiveOfflineMs[account] = 0;
+            final Runnable stale = offlineRunnables[account];
+            if (stale != null) {
+                offlineRunnables[account] = null;
+                AndroidUtilities.cancelRunOnUIThread(stale);
+            }
+        }
+        enabled[account] = false;
+        reads[account] = true;
+        typing[account] = true;
+        offline[account] = true;
+        stories[account] = true;
+        readOnReply[account] = false;
+        onlineDelay[account] = DEFAULT_ONLINE_DELAY;
         try {
             final SharedPreferences p = prefs();
-            enabled[account] = p.getBoolean(key(ENABLED, account), false);
-            reads[account] = p.getBoolean(key(READS, account), true);
-            typing[account] = p.getBoolean(key(TYPING, account), true);
-            offline[account] = p.getBoolean(key(OFFLINE, account), true);
-            stories[account] = p.getBoolean(key(STORIES, account), true);
-            readOnReply[account] = p.getBoolean(key(READ_ON_REPLY, account), false);
-            onlineDelay[account] = Math.max(0, Math.min(120, p.getInt(key(ONLINE_DELAY, account), DEFAULT_ONLINE_DELAY)));
+            final String suffix = storageKey(account);
+            enabled[account] = p.getBoolean(optionKey(ENABLED, suffix), false);
+            reads[account] = p.getBoolean(optionKey(READS, suffix), true);
+            typing[account] = p.getBoolean(optionKey(TYPING, suffix), true);
+            offline[account] = p.getBoolean(optionKey(OFFLINE, suffix), true);
+            stories[account] = p.getBoolean(optionKey(STORIES, suffix), true);
+            readOnReply[account] = p.getBoolean(optionKey(READ_ON_REPLY, suffix), false);
+            onlineDelay[account] = Math.max(0, Math.min(120, p.getInt(optionKey(ONLINE_DELAY, suffix), DEFAULT_ONLINE_DELAY)));
         } catch (Throwable ignore) {
         }
+        loadedUserId[account] = uid;
         loaded[account] = true;
+    }
+
+    private static String optionKey(String option, String suffix) {
+        return option + "_" + suffix;
     }
 
     public static boolean get(int account, String option) {
@@ -273,6 +316,15 @@ public final class IGramGhost {
         if (stories[account] && (request instanceof TL_stories.TL_stories_readStories || request instanceof TL_stories.TL_stories_incrementStoryViews)) {
             return true;
         }
+        if (offline[account] && isActivity(request)) {
+            // Proactively push offline=true right alongside activity requests to minimize the brief server-side online flash.
+            final long now = System.currentTimeMillis();
+            if (now - lastPreemptiveOfflineMs[account] > 1500) {
+                lastPreemptiveOfflineMs[account] = now;
+                sendOffline(account);
+            }
+            afterActivity(account);
+        }
         return false;
     }
 
@@ -344,11 +396,11 @@ public final class IGramGhost {
                         if (isOffline(account) && offlineRunnables[account] == null) {
                             sendOffline(account);
                         }
-                    }, 4000);
+                    }, 1500);
                 }
             };
             offlineRunnables[account] = r;
-            AndroidUtilities.runOnUIThread(r, 600);
+            AndroidUtilities.runOnUIThread(r, 150);
         });
     }
 
@@ -380,23 +432,51 @@ public final class IGramGhost {
         }
     }
 
+    private static String replyKey(long uid, long dialogId) {
+        return uid + "_" + dialogId;
+    }
+
+    /** Preserves pending reply max_id per (userId, dialogId) so Ghost mode doesn't lose a reply receipt while dialogs reload. */
+    public static int getPendingReplyMaxId(int account, long dialogId) {
+        final Integer v = pendingReplies.get(replyKey(userId(account), dialogId));
+        return v != null ? v : 0;
+    }
+
     /** "Send read receipt when I reply": marks the chat read on the server when the user sends a message there. */
     public static void onOutgoingMessage(int account, long dialogId) {
         if (dialogId == 0 || !hidesReads(account) || !get(account, READ_ON_REPLY) || DialogObject.isEncryptedDialog(dialogId)) {
             return;
         }
+        final long uid = userId(account);
+        if (uid == 0) {
+            return;
+        }
         // read the newest server message id now: once sendMessage runs, top_message points at the new local (pending) message
-        final int maxId;
+        int resolvedMaxId = 0;
         try {
             final TLRPC.Dialog dialog = MessagesController.getInstance(account).dialogs_dict.get(dialogId);
-            maxId = dialog != null ? dialog.top_message : 0;
-        } catch (Throwable e) {
+            if (dialog != null && dialog.top_message > 0) {
+                resolvedMaxId = dialog.top_message;
+            }
+        } catch (Throwable ignore) {
+        }
+        final String rk = replyKey(uid, dialogId);
+        if (resolvedMaxId <= 0) {
+            final Integer saved = pendingReplies.get(rk);
+            if (saved != null && saved > 0) {
+                resolvedMaxId = saved;
+            }
+        } else {
+            pendingReplies.put(rk, resolvedMaxId);
+        }
+        if (resolvedMaxId <= 0) {
             return;
         }
-        if (maxId <= 0) {
-            return;
-        }
+        final int maxId = resolvedMaxId;
         AndroidUtilities.runOnUIThread(() -> {
+            if (userId(account) != uid || !hidesReads(account) || !get(account, READ_ON_REPLY)) {
+                return;
+            }
             try {
                 final MessagesController mc = MessagesController.getInstance(account);
                 final TLObject req;
@@ -412,7 +492,11 @@ public final class IGramGhost {
                     req = r;
                 }
                 allowOnce.add(req);
-                ConnectionsManager.getInstance(account).sendRequest(req, null);
+                ConnectionsManager.getInstance(account).sendRequest(req, (response, error) -> {
+                    if (error == null) {
+                        pendingReplies.remove(rk, maxId);
+                    }
+                });
             } catch (Throwable ignore) {
             }
         });
