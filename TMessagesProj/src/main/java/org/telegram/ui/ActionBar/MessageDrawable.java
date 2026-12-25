@@ -221,6 +221,7 @@ public class MessageDrawable extends Drawable {
         int gradientColor2;
         int gradientColor3;
         boolean animatedGradient;
+        boolean igWallpaperGradient = false;
         if (overrideColor != null) {
             color = overrideColor;
             gradientColor1 = 0;
@@ -234,11 +235,25 @@ public class MessageDrawable extends Drawable {
             gradientColor3 = 0;
             animatedGradient = false;
         } else if (isOut) {
-            color = getColor(isSelected ? Theme.key_chat_outBubbleSelected : Theme.key_chat_outBubble);
-            gradientColor1 = getCurrentColor(Theme.key_chat_outBubbleGradient1);
-            gradientColor2 = getCurrentColor(Theme.key_chat_outBubbleGradient2);
-            gradientColor3 = getCurrentColor(Theme.key_chat_outBubbleGradient3);
-            animatedGradient = getCurrentColor(Theme.key_chat_outBubbleGradientAnimated) != 0;
+            int[] igOut = currentType != TYPE_PREVIEW
+                    && ply.igram.design.IGramBubbleTint.isWallpaperBubblesEnabled()
+                    && ply.igram.design.IGramBubbleTint.hasWallpaperGradient()
+                    ? ply.igram.design.IGramBubbleTint.getOutgoingGradient(isSelected)
+                    : null;
+            if (igOut != null && igOut.length >= 4) {
+                color = igOut[0];
+                gradientColor1 = igOut[1];
+                gradientColor2 = igOut[2];
+                gradientColor3 = igOut[3];
+                animatedGradient = false;
+                igWallpaperGradient = true;
+            } else {
+                color = getColor(isSelected ? Theme.key_chat_outBubbleSelected : Theme.key_chat_outBubble);
+                gradientColor1 = getCurrentColor(Theme.key_chat_outBubbleGradient1);
+                gradientColor2 = getCurrentColor(Theme.key_chat_outBubbleGradient2);
+                gradientColor3 = getCurrentColor(Theme.key_chat_outBubbleGradient3);
+                animatedGradient = getCurrentColor(Theme.key_chat_outBubbleGradientAnimated) != 0;
+            }
         } else {
             color = igInBubble(getColor(isSelected ? Theme.key_chat_inBubbleSelected : Theme.key_chat_inBubble), isSelected);
             gradientColor1 = 0;
@@ -246,7 +261,7 @@ public class MessageDrawable extends Drawable {
             gradientColor3 = 0;
             animatedGradient = false;
         }
-        if (gradientColor1 != 0) {
+        if (gradientColor1 != 0 && !igWallpaperGradient) {
             color = getColor(Theme.key_chat_outBubble);
         }
         int num = 0;
