@@ -38,6 +38,7 @@ public final class IGramGuest {
 
     private static final int N = UserConfig.MAX_ACCOUNT_COUNT;
     private static final boolean[] loaded = new boolean[N];
+    private static final long[] loadedUserId = new long[N];
     private static final boolean[] active = new boolean[N];
     @SuppressWarnings("unchecked")
     private static final HashSet<Long>[] allowed = new HashSet[N];
@@ -49,19 +50,38 @@ public final class IGramGuest {
         return ApplicationLoader.applicationContext.getSharedPreferences("igram_guest", Context.MODE_PRIVATE);
     }
 
+    private static long userId(int account) {
+        if (!valid(account)) {
+            return 0;
+        }
+        try {
+            return UserConfig.getInstance(account).getClientUserId();
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    private static String storageKey(int account) {
+        final long uid = userId(account);
+        return uid != 0 ? "u" + uid : "s" + account;
+    }
+
     private static boolean valid(int account) {
         return account >= 0 && account < N;
     }
 
     private static synchronized void ensure(int account) {
-        if (loaded[account]) {
+        final long uid = userId(account);
+        if (loaded[account] && loadedUserId[account] == uid) {
             return;
         }
         final HashSet<Long> set = new HashSet<>();
+        boolean isOn = false;
         try {
             final SharedPreferences p = prefs();
-            active[account] = p.getBoolean("active_" + account, false);
-            final Set<String> ids = p.getStringSet("chats_" + account, null);
+            final String k = storageKey(account);
+            isOn = p.getBoolean("active_" + k, false);
+            final Set<String> ids = p.getStringSet("chats_" + k, null);
             if (ids != null) {
                 for (String id : ids) {
                     try {
@@ -72,8 +92,28 @@ public final class IGramGuest {
             }
         } catch (Throwable ignore) {
         }
+        active[account] = isOn;
         allowed[account] = set;
+        loadedUserId[account] = uid;
         loaded[account] = true;
+    }
+
+    /** True when any active logged-in account is in Guest mode (blocks switching accounts to escape Guest). */
+    public static boolean isAnyAccountActive() {
+        for (int i = 0; i < N; i++) {
+            try {
+                if (UserConfig.getInstance(i).isClientActivated() && isActive(i)) {
+                    return true;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return false;
+    }
+
+    /** True when switching away from this account must be blocked without device/biometric authentication. */
+    public static boolean blocksAccountSwitch(int account) {
+        return isActive(account) || isAnyAccountActive();
     }
 
     public static boolean isActive(int account) {
@@ -119,6 +159,10 @@ public final class IGramGuest {
             return;
         }
         ensure(account);
+        // Never allow widening or modifying allowed chats while Guest mode is active (blocks bypass).
+        if (active[account]) {
+            return;
+        }
         final HashSet<String> out = new HashSet<>();
         synchronized (IGramGuest.class) {
             allowed[account].clear();
@@ -131,16 +175,13 @@ public final class IGramGuest {
                 }
             }
         }
-        prefs().edit().putStringSet("chats_" + account, out).apply();
-        if (isActive(account)) {
-            reloadLists(account);
-        }
+        prefs().edit().putStringSet("chats_" + storageKey(account), out).apply();
     }
 
     private static void setActive(int account, boolean value) {
         ensure(account);
         active[account] = value;
-        prefs().edit().putBoolean("active_" + account, value).apply();
+        prefs().edit().putBoolean("active_" + storageKey(account), value).apply();
         reloadLists(account);
     }
 
@@ -182,6 +223,9 @@ public final class IGramGuest {
             return;
         }
         final int account = fragment.getCurrentAccount();
+        if (isActive(account)) {
+            return;
+        }
         final AlertDialog.Builder builder = new AlertDialog.Builder(fragment.getParentActivity(), fragment.getResourceProvider());
         builder.setTitle(LocaleController.getString(R.string.IG_GuestMode));
         if (getAllowedCount(account) == 0) {
@@ -235,13 +279,18 @@ public final class IGramGuest {
             can = BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE;
         }
         if (can != BiometricManager.BIOMETRIC_SUCCESS) {
-            // no screen lock on this phone: nothing to check against, so just confirm
-            final AlertDialog.Builder builder = new AlertDialog.Builder(activity, fragment.getResourceProvider());
-            builder.setTitle(LocaleController.getString(R.string.IG_GuestExit));
-            builder.setMessage(LocaleController.getString(R.string.IG_GuestNoLock));
-            builder.setPositiveButton(LocaleController.getString(R.string.IG_GuestExit), (d, w) -> exit.run());
-            builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
-            fragment.showDialog(builder.create());
+            if (can == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
+                // Truly no biometric or device credential enrolled on this phone: confirm explicitly so owner isn't trapped.
+                final AlertDialog.Builder builder = new AlertDialog.Builder(activity, fragment.getResourceProvider());
+                builder.setTitle(LocaleController.getString(R.string.IG_GuestExit));
+                builder.setMessage(LocaleController.getString(R.string.IG_GuestNoLock));
+                builder.setPositiveButton(LocaleController.getString(R.string.IG_GuestExit), (d, w) -> exit.run());
+                builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+                fragment.showDialog(builder.create());
+            } else {
+                // Hardware/security error must NOT bypass Guest mode authentication.
+                toastBlocked(activity);
+            }
             return;
         }
         try {
@@ -249,6 +298,15 @@ public final class IGramGuest {
                 @Override
                 public void onAuthenticationSucceeded(@NonNull BiometricPrompt.AuthenticationResult result) {
                     exit.run();
+                }
+
+                @Override
+                public void onAuthenticationError(int errorCode, @NonNull CharSequence errString) {
+                    if (errorCode != BiometricPrompt.ERROR_USER_CANCELED
+                            && errorCode != BiometricPrompt.ERROR_CANCELED
+                            && errorCode != BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                        toastBlocked(activity);
+                    }
                 }
             });
             final BiometricPrompt.PromptInfo info = new BiometricPrompt.PromptInfo.Builder()
