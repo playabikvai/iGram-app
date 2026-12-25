@@ -71,13 +71,32 @@ public final class IGramTrash {
     public static final int MEDIA_OTHER = 9;
 
     static final DispatchQueue queue = new DispatchQueue("iGramTrash"); // also used by IGramEditHistory
+    static final DispatchQueue copyQueue = new DispatchQueue("igramTrashCopyQueue");
     private static final SQLiteDatabase[] dbs = new SQLiteDatabase[UserConfig.MAX_ACCOUNT_COUNT];
+    private static final long[] dbUserIds = new long[UserConfig.MAX_ACCOUNT_COUNT];
     private static final boolean[] cleaned = new boolean[UserConfig.MAX_ACCOUNT_COUNT];
     private static final LinkedHashSet<String> mine = new LinkedHashSet<>();
     /** Like {@link #mine}, but not consumed by capture: ChatActivity asks it after the storage thread took the entry. */
     private static final LinkedHashSet<String> mineRecent = new LinkedHashSet<>();
 
     private IGramTrash() {
+    }
+
+    private static long userId(int account) {
+        if (account < 0 || account >= UserConfig.MAX_ACCOUNT_COUNT) {
+            return 0;
+        }
+        try {
+            return UserConfig.getInstance(account).getClientUserId();
+        } catch (Throwable e) {
+            return 0;
+        }
+    }
+
+    /** Stable per-account storage key based on Telegram userId (falls back to slot only while logged out). */
+    private static String storageKey(int account) {
+        final long uid = userId(account);
+        return uid != 0 ? "u" + uid : "s" + account;
     }
 
     // ---- settings ---------------------------------------------------------------------------------
@@ -88,26 +107,26 @@ public final class IGramTrash {
 
     public static boolean get(int account, String option) {
         try {
-            return prefs().getBoolean(option + "_" + account, !SHOW_IN_CHAT.equals(option));
+            return prefs().getBoolean(option + "_" + storageKey(account), !SHOW_IN_CHAT.equals(option));
         } catch (Throwable e) {
             return false;
         }
     }
 
     public static void set(int account, String option, boolean value) {
-        prefs().edit().putBoolean(option + "_" + account, value).apply();
+        prefs().edit().putBoolean(option + "_" + storageKey(account), value).apply();
     }
 
     public static int getDays(int account) {
         try {
-            return prefs().getInt("days_" + account, DEFAULT_DAYS);
+            return prefs().getInt("days_" + storageKey(account), DEFAULT_DAYS);
         } catch (Throwable e) {
             return DEFAULT_DAYS;
         }
     }
 
     public static void setDays(int account, int days) {
-        prefs().edit().putInt("days_" + account, days).apply();
+        prefs().edit().putInt("days_" + storageKey(account), days).apply();
         queue.postRunnable(() -> clean(account));
     }
 
@@ -121,13 +140,14 @@ public final class IGramTrash {
         if (expiring || ids == null || ids.isEmpty()) {
             return;
         }
+        final String sk = storageKey(account);
         synchronized (mine) {
             for (int i = 0; i < ids.size(); i++) {
                 final Integer mid = ids.get(i);
                 if (mid == null) continue;
-                mine.add(account + "_" + dialogId + "_" + mid);
-                mine.add(account + "_0_" + mid);
-                mineRecent.add(account + "_" + mid);
+                mine.add(sk + "_" + dialogId + "_" + mid);
+                mine.add(sk + "_0_" + mid);
+                mineRecent.add(sk + "_" + mid);
             }
             while (mine.size() > 4000) {
                 final Iterator<String> it = mine.iterator();
@@ -143,18 +163,20 @@ public final class IGramTrash {
     }
 
     private static boolean takeMine(int account, long dialogId, long uid, int mid) {
+        final String sk = storageKey(account);
         synchronized (mine) {
-            final boolean a = mine.remove(account + "_" + dialogId + "_" + mid);
-            final boolean b = mine.remove(account + "_" + uid + "_" + mid);
-            final boolean c = mine.remove(account + "_0_" + mid);
+            final boolean a = mine.remove(sk + "_" + dialogId + "_" + mid);
+            final boolean b = mine.remove(sk + "_" + uid + "_" + mid);
+            final boolean c = mine.remove(sk + "_0_" + mid);
             return a || b || c;
         }
     }
 
     /** True when the user deleted this message id recently from this device. */
     public static boolean wasMine(int account, int mid) {
+        final String sk = storageKey(account);
         synchronized (mine) {
-            return mineRecent.contains(account + "_" + mid);
+            return mineRecent.contains(sk + "_" + mid);
         }
     }
 
@@ -329,11 +351,22 @@ public final class IGramTrash {
         if (account < 0 || account >= dbs.length) {
             return null;
         }
-        if (dbs[account] != null) {
+        final long uid = userId(account);
+        if (dbs[account] != null && dbUserIds[account] == uid) {
             return dbs[account];
         }
+        if (dbs[account] != null) {
+            // Different user logged into the same account slot: close previous user's DB immediately.
+            try {
+                dbs[account].close();
+            } catch (Throwable ignore) {
+            }
+            dbs[account] = null;
+            cleaned[account] = false;
+        }
         try {
-            final File file = new File(ApplicationLoader.getFilesDirFixed(), "igram_trash_" + account + ".db");
+            final String dbName = uid != 0 ? "igram_trash_u" + uid + ".db" : "igram_trash_" + account + ".db";
+            final File file = new File(ApplicationLoader.getFilesDirFixed(), dbName);
             final SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(file, null);
             db.execSQL("CREATE TABLE IF NOT EXISTS trash (id INTEGER PRIMARY KEY AUTOINCREMENT, dialog_id INTEGER, mid INTEGER, from_id INTEGER, date INTEGER, deleted_at INTEGER, by_me INTEGER, text TEXT, media INTEGER, data BLOB, UNIQUE(dialog_id, mid))");
             db.execSQL("CREATE INDEX IF NOT EXISTS trash_deleted ON trash(deleted_at)");
@@ -345,6 +378,7 @@ public final class IGramTrash {
                 db.setVersion(2);
             }
             dbs[account] = db;
+            dbUserIds[account] = uid;
             return db;
         } catch (Throwable e) {
             FileLog.e(e);
@@ -370,7 +404,9 @@ public final class IGramTrash {
     // ---- media files ------------------------------------------------------------------------------
 
     private static File mediaDir(int account) {
-        final File dir = new File(new File(ApplicationLoader.getFilesDirFixed(), "igram_trash"), String.valueOf(account));
+        final long uid = userId(account);
+        final String folder = uid != 0 ? "u" + uid : String.valueOf(account);
+        final File dir = new File(new File(ApplicationLoader.getFilesDirFixed(), "igram_trash"), folder);
         if (!dir.exists()) {
             dir.mkdirs();
         }
@@ -479,27 +515,29 @@ public final class IGramTrash {
         if (id != NotificationCenter.fileLoaded || args == null || args.length < 2 || !(args[0] instanceof String) || !(args[1] instanceof File)) {
             return;
         }
-        final long[] key = pendingLoads.remove(account + "_" + args[0]);
+        final long[] key = pendingLoads.remove(storageKey(account) + "_" + args[0]);
         if (key == null) {
             return;
         }
         final File file = (File) args[1];
-        queue.postRunnable(() -> {
+        copyQueue.postRunnable(() -> {
             final String path = copyFile(account, file, key[0], (int) key[1]);
             if (path == null) {
                 return;
             }
-            final SQLiteDatabase db = db(account);
-            if (db == null) {
-                return;
-            }
-            try {
-                final ContentValues cv = new ContentValues();
-                cv.put("media_path", path);
-                db.update("trash", cv, "dialog_id = ? AND mid = ?", new String[]{String.valueOf(key[0]), String.valueOf(key[1])});
-            } catch (Throwable e) {
-                FileLog.e(e);
-            }
+            queue.postRunnable(() -> {
+                final SQLiteDatabase db = db(account);
+                if (db == null) {
+                    return;
+                }
+                try {
+                    final ContentValues cv = new ContentValues();
+                    cv.put("media_path", path);
+                    db.update("trash", cv, "dialog_id = ? AND mid = ?", new String[]{String.valueOf(key[0]), String.valueOf(key[1])});
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
+            });
         });
     };
 
@@ -559,13 +597,28 @@ public final class IGramTrash {
                         cv.put("data", data);
                         cv.put("timed", 1);
                         cv.put("deleted", 0);
-                        if (existing != null && existing.exists()) {
-                            final String path = copyFile(account, existing, dialogId, mid);
-                            if (path != null) {
-                                cv.put("media_path", path);
-                            }
-                        }
                         db.insertWithOnConflict("trash", null, cv, SQLiteDatabase.CONFLICT_IGNORE);
+                        if (existing != null && existing.exists()) {
+                            copyQueue.postRunnable(() -> {
+                                final String path = copyFile(account, existing, dialogId, mid);
+                                if (path != null) {
+                                    queue.postRunnable(() -> {
+                                        final SQLiteDatabase db2 = db(account);
+                                        if (db2 == null) {
+                                            return;
+                                        }
+                                        try {
+                                            final ContentValues mp = new ContentValues();
+                                            mp.put("media_path", path);
+                                            db2.update("trash", mp, "dialog_id = ? AND mid = ? AND media_path IS NULL",
+                                                    new String[]{String.valueOf(dialogId), String.valueOf(mid)});
+                                        } catch (Throwable e) {
+                                            FileLog.e(e);
+                                        }
+                                    });
+                                }
+                            });
+                        }
                     } catch (Throwable e) {
                         FileLog.e(e);
                     }
@@ -589,7 +642,7 @@ public final class IGramTrash {
             observing[account] = true;
             NotificationCenter.getInstance(account).addObserver(fileObserver, NotificationCenter.fileLoaded);
         }
-        pendingLoads.put(account + "_" + name, new long[]{dialogId, mid});
+        pendingLoads.put(storageKey(account) + "_" + name, new long[]{dialogId, mid});
         final FileLoader loader = FileLoader.getInstance(account);
         if (m.media instanceof TLRPC.TL_messageMediaPhoto && m.media.photo != null) {
             final TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(m.media.photo.sizes, AndroidUtilities.getPhotoSize(true), false, null, true);
@@ -639,7 +692,7 @@ public final class IGramTrash {
                             if (target != null && !TextUtils.isEmpty(target.getName()) && !target.exists()) {
                                 final File parent = target.getParentFile();
                                 if (parent != null && (parent.exists() || parent.mkdirs())) {
-                                    copyPlain(kept, target);
+                                    copyQueue.postRunnable(() -> copyPlain(kept, target));
                                 }
                             }
                         } catch (Throwable ignore) {
