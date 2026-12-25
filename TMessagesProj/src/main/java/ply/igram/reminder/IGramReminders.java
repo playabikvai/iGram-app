@@ -63,6 +63,7 @@ public final class IGramReminders {
     public static final class Reminder {
         public int id;
         public int account;
+        public long userId;
         public long dialogId;
         public int mid;
         public long topicId;
@@ -74,6 +75,7 @@ public final class IGramReminders {
             final JSONObject o = new JSONObject();
             o.put("id", id);
             o.put("account", account);
+            o.put("uid", userId);
             o.put("dialog", dialogId);
             o.put("mid", mid);
             o.put("topic", topicId);
@@ -87,6 +89,7 @@ public final class IGramReminders {
             final Reminder r = new Reminder();
             r.id = o.optInt("id");
             r.account = o.optInt("account");
+            r.userId = o.optLong("uid", 0);
             r.dialogId = o.optLong("dialog");
             r.mid = o.optInt("mid");
             r.topicId = o.optLong("topic");
@@ -95,6 +98,23 @@ public final class IGramReminders {
             r.text = o.optString("text", "");
             return r;
         }
+    }
+
+    /** Finds the account slot currently logged in as {@code uid}, or -1 if logged out / not present. */
+    private static int resolveAccountForUser(long uid, int fallbackSlot) {
+        if (uid == 0) {
+            return fallbackSlot >= 0 && fallbackSlot < UserConfig.MAX_ACCOUNT_COUNT ? fallbackSlot : -1;
+        }
+        for (int i = 0; i < UserConfig.MAX_ACCOUNT_COUNT; i++) {
+            try {
+                final UserConfig uc = UserConfig.getInstance(i);
+                if (uc.isClientActivated() && uc.getClientUserId() == uid) {
+                    return i;
+                }
+            } catch (Throwable ignore) {
+            }
+        }
+        return -1;
     }
 
     private static SharedPreferences prefs() {
@@ -171,6 +191,7 @@ public final class IGramReminders {
         final Reminder r = new Reminder();
         r.id = nextId();
         r.account = account;
+        r.userId = UserConfig.getInstance(account).getClientUserId();
         r.dialogId = mo.getDialogId();
         r.mid = mo.getId();
         r.topicId = topicId;
@@ -326,6 +347,18 @@ public final class IGramReminders {
 
     private static void showNotification(Context context, Reminder r) {
         try {
+            final int targetAccount = resolveAccountForUser(r.userId, r.account);
+            if (targetAccount < 0) {
+                // Original Telegram user is logged out: do not leak the reminder into another account in the same slot.
+                return;
+            }
+            if (Build.VERSION.SDK_INT >= 33
+                    && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                return;
+            }
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                return;
+            }
             final NotificationManager nm = (NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
             if (Build.VERSION.SDK_INT >= 26 && nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
                 final NotificationChannel channel = new NotificationChannel(CHANNEL_ID, LocaleController.getString(R.string.IG_Reminders), NotificationManager.IMPORTANCE_HIGH);
@@ -335,7 +368,7 @@ public final class IGramReminders {
             final Intent open = new Intent(context, LaunchActivity.class);
             open.setAction("com.tmessages.openchat" + Math.random() + Integer.MAX_VALUE);
             open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            open.putExtra("currentAccount", r.account);
+            open.putExtra("currentAccount", targetAccount);
             if (DialogObject.isUserDialog(r.dialogId)) {
                 open.putExtra("userId", r.dialogId);
             } else {
