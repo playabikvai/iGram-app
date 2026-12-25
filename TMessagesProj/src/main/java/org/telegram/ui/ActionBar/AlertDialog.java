@@ -1510,11 +1510,14 @@ public class AlertDialog extends Dialog implements Drawable.Callback, Notificati
                 } else {
                     buttonsLayout.setPadding(dp(16), dp(4), dp(16), dp(12));
                 }
+            } else if (buttonsInTwoRows && igramIosButtons) {
+                buttonsLayout.setPadding(dp(8), dp(8), dp(8), dp(16));
             } else {
                 buttonsLayout.setPadding(dp(8), dp(8), dp(8), dp(8));
             }
+            buttonsLayout.setClipToPadding(false);
             containerView.addView(buttonsLayout, LayoutHelper.createLinear(
-                LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? 96 : (igramIosButtons && !verticalButtons ? (igramGlass ? 64 : 60) : (igramIosButtons ? LayoutHelper.WRAP_CONTENT : 52))));
+                LayoutHelper.MATCH_PARENT, buttonsInTwoRows ? (igramGlass ? 120 : 96) : (igramIosButtons && !verticalButtons ? (igramGlass ? 64 : 60) : (igramIosButtons ? LayoutHelper.WRAP_CONTENT : 52))));
             if (topAnimationIsNew) {
                 buttonsLayout.setTranslationY(-dp(8));
             }
