@@ -29,6 +29,11 @@ import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.BaseFragment;
 
 import java.util.ArrayList;
+import java.util.concurrent.CancellationException;
+import java.util.concurrent.Future;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 public final class IGramSummary {
 
@@ -37,6 +42,7 @@ public final class IGramSummary {
     private static final int MIN_CHARS = 40;
 
     private static volatile boolean running;
+    private static final AtomicInteger activeRequestId = new AtomicInteger(0);
 
     private IGramSummary() {
     }
@@ -56,17 +62,21 @@ public final class IGramSummary {
             info(fragment, LocaleController.getString(R.string.IG_SummaryTooShort));
             return;
         }
+        final int requestId = activeRequestId.incrementAndGet();
+        final AtomicBoolean cancelled = new AtomicBoolean(false);
+        final AtomicReference<Future<?>> activeFuture = new AtomicReference<>(null);
         final AlertDialog progress = new AlertDialog(activity, AlertDialog.ALERT_TYPE_SPINNER, fragment.getResourceProvider());
-        progress.setCanCancel(false);
-        try {
-            progress.show();
-        } catch (Throwable ignore) {
-        }
+        progress.setCanCancel(true);
         running = true;
         final Thread worker = new Thread(() -> {
-            final Result result = summarize(conversation);
+            final Result result = summarize(conversation, cancelled, activeFuture);
             AndroidUtilities.runOnUIThread(() -> {
-                running = false;
+                if (requestId == activeRequestId.get()) {
+                    running = false;
+                }
+                if (cancelled.get() || requestId != activeRequestId.get()) {
+                    return;
+                }
                 try {
                     progress.dismiss();
                 } catch (Throwable ignore) {
@@ -76,11 +86,33 @@ public final class IGramSummary {
                 }
                 if (result.summary != null) {
                     showResult(fragment, result.summary);
-                } else {
+                } else if (result.error != null) {
                     info(fragment, result.error);
                 }
             });
         }, "iGramSummary");
+        progress.setOnCancelListener(dialog -> {
+            if (cancelled.compareAndSet(false, true)) {
+                if (requestId == activeRequestId.get()) {
+                    running = false;
+                }
+                final Future<?> f = activeFuture.getAndSet(null);
+                if (f != null) {
+                    try {
+                        f.cancel(true);
+                    } catch (Throwable ignore) {
+                    }
+                }
+                try {
+                    worker.interrupt();
+                } catch (Throwable ignore) {
+                }
+            }
+        });
+        try {
+            progress.show();
+        } catch (Throwable ignore) {
+        }
         worker.setPriority(Thread.NORM_PRIORITY - 1);
         worker.start();
     }
@@ -91,8 +123,11 @@ public final class IGramSummary {
     }
 
     /** Runs on the worker thread. Every ML Kit class is touched only here, so a missing/unsupported AICore can't crash the chat. */
-    private static Result summarize(String text) {
+    private static Result summarize(String text, AtomicBoolean cancelled, AtomicReference<Future<?>> activeFuture) {
         final Result r = new Result();
+        if (cancelled.get()) {
+            return r;
+        }
         if (!hasAiCore()) {
             r.error = LocaleController.getString(R.string.IG_SummaryUnsupported);
             return r;
@@ -107,16 +142,32 @@ public final class IGramSummary {
                             .setLongInputAutoTruncationEnabled(true)
                             .build();
             summarizer = com.google.mlkit.genai.summarization.Summarization.getClient(options);
-            final Object statusValue = summarizer.checkFeatureStatus().get();
+            if (cancelled.get()) {
+                return r;
+            }
+            final Future<?> statusFuture = summarizer.checkFeatureStatus();
+            activeFuture.set(statusFuture);
+            if (cancelled.get()) {
+                statusFuture.cancel(true);
+                return r;
+            }
+            final Object statusValue = statusFuture.get();
             final int status = statusValue instanceof Integer ? (Integer) statusValue : com.google.mlkit.genai.common.FeatureStatus.UNAVAILABLE;
+            if (cancelled.get()) {
+                return r;
+            }
             if (status == com.google.mlkit.genai.common.FeatureStatus.UNAVAILABLE) {
                 r.error = LocaleController.getString(R.string.IG_SummaryUnsupported);
                 return r;
             }
             if (status == com.google.mlkit.genai.common.FeatureStatus.DOWNLOADABLE) {
                 // first use: AICore fetches the summarization adapter (and Gemini Nano if it isn't there yet)
-                AndroidUtilities.runOnUIThread(() -> toastLong(LocaleController.getString(R.string.IG_SummaryDownloading)));
-                summarizer.downloadFeature(new com.google.mlkit.genai.common.DownloadCallback() {
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (!cancelled.get()) {
+                        toastLong(LocaleController.getString(R.string.IG_SummaryDownloading));
+                    }
+                });
+                final Future<?> dlFuture = summarizer.downloadFeature(new com.google.mlkit.genai.common.DownloadCallback() {
                     @Override
                     public void onDownloadStarted(long bytesToDownload) {
                     }
@@ -132,12 +183,30 @@ public final class IGramSummary {
                     @Override
                     public void onDownloadFailed(com.google.mlkit.genai.common.GenAiException e) {
                     }
-                }).get();
+                });
+                activeFuture.set(dlFuture);
+                if (cancelled.get()) {
+                    dlFuture.cancel(true);
+                    return r;
+                }
+                dlFuture.get();
+            }
+            if (cancelled.get()) {
+                return r;
             }
             // DOWNLOADING / AVAILABLE: inference waits for a running download by itself
             final com.google.mlkit.genai.summarization.SummarizationRequest request =
                     com.google.mlkit.genai.summarization.SummarizationRequest.builder(text).build();
-            final Object inference = summarizer.runInference(request).get();
+            final Future<?> infFuture = summarizer.runInference(request);
+            activeFuture.set(infFuture);
+            if (cancelled.get()) {
+                infFuture.cancel(true);
+                return r;
+            }
+            final Object inference = infFuture.get();
+            if (cancelled.get()) {
+                return r;
+            }
             final String summary = inference instanceof com.google.mlkit.genai.summarization.SummarizationResult
                     ? ((com.google.mlkit.genai.summarization.SummarizationResult) inference).getSummary() : null;
             if (TextUtils.isEmpty(summary)) {
@@ -145,11 +214,16 @@ public final class IGramSummary {
             } else {
                 r.summary = summary.trim();
             }
+        } catch (CancellationException | InterruptedException e) {
+            // User canceled the spinner; return empty result without showing an error dialog.
         } catch (Throwable e) {
-            // NoClassDefFoundError / AICore binding / feature-not-found all end here
-            FileLog.e(e);
-            r.error = isUnsupported(e) ? LocaleController.getString(R.string.IG_SummaryUnsupported) : LocaleController.getString(R.string.IG_SummaryFailed);
+            if (!cancelled.get()) {
+                // NoClassDefFoundError / AICore binding / feature-not-found all end here
+                FileLog.e(e);
+                r.error = isUnsupported(e) ? LocaleController.getString(R.string.IG_SummaryUnsupported) : LocaleController.getString(R.string.IG_SummaryFailed);
+            }
         } finally {
+            activeFuture.set(null);
             if (summarizer != null) {
                 try {
                     summarizer.close();
