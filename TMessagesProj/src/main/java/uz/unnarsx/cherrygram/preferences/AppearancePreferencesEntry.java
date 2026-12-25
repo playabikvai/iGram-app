@@ -46,6 +46,9 @@ import uz.unnarsx.cherrygram.preferences.cells.ChatHeaderPreviewView;
 import uz.unnarsx.cherrygram.preferences.cells.ChatInputPreviewView;
 import uz.unnarsx.cherrygram.preferences.cells.LauncherIconDrawable;
 import uz.unnarsx.cherrygram.preferences.helpers.SettingsHelper;
+import org.telegram.ui.ActionBar.MessageDrawable;
+import ply.igram.design.IGramBubbleTint;
+import ply.igram.screenshot.IGramScreenshotTag;
 import uz.unnarsx.cherrygram.preferences.helpers.TelegramSettingsHelper;
 
 public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
@@ -68,6 +71,8 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
     private final int profilesRow = 12;
     private final int foldersRow = 13;
     private final int bottomTabsRow = 14;
+    private final int wallpaperBubblesRow = 15;
+    private final int screenshotTagRow = 16;
 
     private boolean expandedGlareEffectsSectionRow = false;
 
@@ -118,6 +123,17 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
         items.add(SettingsHelper.asSwitchCG(iosSectionsRow, applyNewSpan(getString(R.string.AP_IOSSections)))
                 .setChecked(CherrygramAppearanceConfig.INSTANCE.getIosSections())
                 .slug("iosSections")
+        );
+        items.add(SettingsHelper.asSwitchCG(wallpaperBubblesRow, getString(R.string.IG_WallpaperBubbles), getString(R.string.IG_WallpaperBubbles_Desc))
+                .setChecked(CherrygramAppearanceConfig.INSTANCE.getWallpaperBubbles())
+                .slug("wallpaperBubbles")
+        );
+        items.add(SettingsHelper.asSwitchCG(screenshotTagRow, getString(R.string.IG_ScreenshotTag), getString(R.string.IG_ScreenshotTag_Desc))
+                .setChecked(CherrygramAppearanceConfig.INSTANCE.getScreenshotTag())
+                .slug("screenshotTag")
+        );
+        items.add(SettingsHelper.asCustomWithBackground(IGramScreenshotTag.createPreviewView(getContext()), 72)
+                .slug("screenshotTagPreview")
         );
         items.add(UItem.asShadow(null));
 
@@ -275,6 +291,23 @@ public class AppearancePreferencesEntry extends BaseCGPreferencesEntry {
             listView.setSections();
             listView.getLayoutManager().setMeasurementCacheEnabled(false);
             getParentLayout().rebuildAllFragmentViews(false, false);
+        } else if (item.id == wallpaperBubblesRow) {
+            final boolean enabled = !CherrygramAppearanceConfig.INSTANCE.getWallpaperBubbles();
+            CherrygramAppearanceConfig.INSTANCE.setWallpaperBubbles(enabled);
+            SettingsHelper.updateCheckState(view, enabled);
+            IGramBubbleTint.clearCache();
+            MessageDrawable.cgReloadBubbleSettings();
+        } else if (item.id == screenshotTagRow) {
+            final boolean enabled = !CherrygramAppearanceConfig.INSTANCE.getScreenshotTag();
+            CherrygramAppearanceConfig.INSTANCE.setScreenshotTag(enabled);
+            SettingsHelper.updateCheckState(view, enabled);
+            if (getContext() != null) {
+                if (enabled) {
+                    IGramScreenshotTag.startObserving(getContext());
+                } else {
+                    IGramScreenshotTag.stopObserving(getContext());
+                }
+            }
         } else if (item.id == appIconRow) {
             CherrygramPreferencesNavigator.INSTANCE.createAppIcons(this);
         } else if (item.id == iconBasedSplashRow) {
