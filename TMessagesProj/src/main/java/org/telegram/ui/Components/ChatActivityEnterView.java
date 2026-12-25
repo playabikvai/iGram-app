@@ -21146,7 +21146,7 @@ public class ChatActivityEnterView extends FrameLayout implements
 
         public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable blurredBackgroundDrawable) {
             this.blurredBackgroundDrawable = blurredBackgroundDrawable;
-            this.blurredBackgroundDrawable.setRadius(dp(22));
+            this.blurredBackgroundDrawable.setRadius(dp(DEFAULT_HEIGHT / 2f));
             this.blurredBackgroundDrawable.setPadding(dp(4));
         }
 

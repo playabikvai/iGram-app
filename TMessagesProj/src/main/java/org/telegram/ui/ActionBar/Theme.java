@@ -1537,6 +1537,15 @@ public class Theme {
                         themeAccent.backgroundGradientOverrideColor3 = 0xff333258;
                     }
                 }
+                if ("Day".equals(name) && TextUtils.isEmpty(themeAccent.patternSlug)) {
+                    themeAccent.patternSlug = "fqv01SQemVIBAAAApND8LDRUhRU";
+                    themeAccent.patternIntensity = 0.40f;
+                    themeAccent.backgroundRotation = 0;
+                    themeAccent.backgroundOverrideColor = 0xffd7e8f4L;
+                    themeAccent.backgroundGradientOverrideColor1 = 0xffeef4deL;
+                    themeAccent.backgroundGradientOverrideColor2 = 0xffd1e5f5L;
+                    themeAccent.backgroundGradientOverrideColor3 = 0xffe3eef8L;
+                }
                 themeAccentsMap.put(themeAccent.id, themeAccent);
                 themeAccents.add(themeAccent);
             }
@@ -3807,7 +3816,7 @@ public class Theme {
         themeInfo = new ThemeInfo();
         themeInfo.name = "Day";
         themeInfo.assetName = "day.attheme";
-        themeInfo.previewBackgroundColor = 0xffffffff;
+        themeInfo.previewBackgroundColor = 0xffd7e8f4;
         themeInfo.previewInColor = 0xffebeef4;
         themeInfo.previewOutColor = 0xff7cb2fe;
         themeInfo.sortIndex = 2;

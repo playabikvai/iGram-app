@@ -33536,10 +33536,11 @@ public class ChatActivity extends BaseFragment implements
 
                 updateScrimSourceBitmap();
 
+                popupLayout.setMinimumWidth(AndroidUtilities.dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.WIDTH));
                 popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)
                         .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))
                         .setRadius(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS))
-                        .setPadding(dp(8)));
+                        .setPadding(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.PAD)));
             }
             MessageSeenView messageSeenView = null;
 

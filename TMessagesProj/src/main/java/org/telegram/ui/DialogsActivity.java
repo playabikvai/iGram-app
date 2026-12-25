@@ -3549,7 +3549,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             } else {
                 statusDrawable = new AnimatedEmojiDrawable.SwapAnimatedEmojiDrawable(null, dp(26));
                 statusDrawable.center = true;
-                /*logoDrawable = ContextCompat.getDrawable(context, R.drawable.telegram_logo_2).mutate();
+                logoDrawable = ContextCompat.getDrawable(context, R.drawable.telegram_logo_2).mutate();
                 logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());
                 // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the
                 // theme hook only recolors when the color differs from the last one applied
@@ -3557,9 +3557,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));
                 ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
                 actionBar.setTitle(actionBarDefaultTitle = ssb, statusDrawable);
-                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);*/
-
-                actionBar.setTitle(actionBarDefaultTitle = getString(R.string.Chats), statusDrawable, true);
+                if (actionBar.getTitleTextView() != null) {
+                    actionBar.getTitleTextView().setGravity(Gravity.CENTER);
+                }
                 updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);
             }
             if (folderId == 0) {
@@ -6779,7 +6779,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             topBubblesFadeView.setTranslationY(fadeViewT - searchOffset);
             final float s = lerp(dp(7), dp(50), Math.min(topPanelsVisibility, filtersTabVisibility));
             topBubblesFadeView.setPosition(s, Math.min(dp(40), topPanelsHeight + filtersTabHeight - s));
-            topBubblesFadeView.setAlpha(Math.max(filtersTabVisibility, topPanelsVisibility));
+            topBubblesFadeView.setAlpha(igramGlassHeader() ? 0f : Math.max(filtersTabVisibility, topPanelsVisibility));
         }
     }
 
@@ -14221,7 +14221,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         if (isArchive()) {
             io.add(R.drawable.msg_customize, getString(R.string.ArchiveSettings), () -> presentFragment(new ArchiveSettingsActivity()));
             io.add(R.drawable.msg_help, getString(R.string.HowDoesItWork), this::showArchiveHelp);
-            io.add(R.drawable.msg_delete, getString(R.string.IG_TrashOpen), () -> presentFragment(new ply.igram.trash.IGramTrashActivity())); // iGram Trash
+            io.add(R.drawable.msg_delete, ply.igram.trash.IGramTrash.titleWithUnreadDot(currentAccount, getString(R.string.IG_TrashOpen)), () -> presentFragment(new ply.igram.trash.IGramTrashActivity())); // iGram Trash
 
             final boolean hasUnread = getMessagesStorage().getArchiveUnreadCount() != 0 && CherrygramPrivacyConfig.INSTANCE.getHideArchiveFromChatsList();
             if (hasUnread) {
@@ -14312,7 +14312,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             presentFragment(new ChatActivity(args));
         });
         // iGram: Trash and Guest mode
-        io.add(R.drawable.msg_delete, getString(R.string.IG_TrashOpen), () -> presentFragment(new ply.igram.trash.IGramTrashActivity()));
+        io.add(R.drawable.msg_delete, ply.igram.trash.IGramTrash.titleWithUnreadDot(currentAccount, getString(R.string.IG_TrashOpen)), () -> presentFragment(new ply.igram.trash.IGramTrashActivity()));
         io.add(R.drawable.msg_secret, getString(R.string.IG_GuestMode), () -> ply.igram.guest.IGramGuest.confirmEnter(this,
                 () -> presentFragment(new uz.unnarsx.cherrygram.preferences.PrivacyPreferencesEntry())));
         if (ApplicationLoader.applicationLoaderInstance != null) {
