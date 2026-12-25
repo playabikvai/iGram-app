@@ -36,7 +36,7 @@ public final class LiquidLensRenderer {
     // the appearance's lens rim and resting pill matrices (appearance.dart)
     private static final float[] LENS_RIM_LIGHT = {1.5f, 0.4374f, 1.125f};
     private static final float[] LENS_RIM_DARK = {1.5f, 0.5f, 0.75f};
-    private static final float[] PILL_LIGHT = {1.2f, 1.1294f, -0.2f};
+    private static final float[] PILL_LIGHT = {1.06f, 1.08f, -0.08f};
     private static final float[] PILL_DARK = {1.116f, 0.958f, 0.135f};
     // all stages: warp, inner, dispersion, platter, rest, content, rim, shadow, press
     private static final float STAGES = 511f;

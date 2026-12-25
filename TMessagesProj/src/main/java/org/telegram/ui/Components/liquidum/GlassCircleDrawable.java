@@ -10,6 +10,9 @@ import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -34,6 +37,7 @@ public final class GlassCircleDrawable extends Drawable implements Drawable.Call
     private final int heightPx;
     private final int widthPx;
     private final Rect inner = new Rect();
+    private boolean parentClipDisabled;
 
     /**
      * @param glass    the glass, made by the screen's factory for the view this is the background of
@@ -46,7 +50,8 @@ public final class GlassCircleDrawable extends Drawable implements Drawable.Call
         this.heightPx = AndroidUtilities.dp(sizeDp);
         this.widthPx = widthDp < 0 ? -1 : widthDp > 0 ? AndroidUtilities.dp(widthDp) : heightPx;
         glass.setPadding(0);
-        glass.setRadius(heightPx / 2f);
+        glass.setClipToOutline(true);
+        glass.setRadius(LiquidumShape.clampRadius(widthPx < 0 ? heightPx : widthPx, heightPx, heightPx / 2f));
         glass.setCallback(this);
         if (Build.VERSION.SDK_INT < 33 && rippleColor != 0) {
             ripple = Theme.createRadSelectorDrawable(rippleColor, heightPx / 2, heightPx / 2);
@@ -67,14 +72,35 @@ public final class GlassCircleDrawable extends Drawable implements Drawable.Call
         final int l = bounds.left + (bounds.width() - w) / 2;
         final int t = bounds.top + (bounds.height() - h) / 2;
         inner.set(l, t, l + w, t + h);
+        glass.setRadius(LiquidumShape.clampRadius(w, h, h / 2f));
         glass.setBounds(inner);
         if (ripple != null) {
             ripple.setBounds(inner);
         }
     }
 
+    private void ensureUnclippedForPress() {
+        if (parentClipDisabled) {
+            return;
+        }
+        final Callback cb = getCallback();
+        if (cb instanceof View) {
+            final View view = (View) cb;
+            view.setClipToOutline(false);
+            ViewParent parent = view.getParent();
+            for (int i = 0; i < 2 && parent instanceof ViewGroup; i++) {
+                final ViewGroup group = (ViewGroup) parent;
+                group.setClipChildren(false);
+                group.setClipToPadding(false);
+                parent = group.getParent();
+            }
+            parentClipDisabled = true;
+        }
+    }
+
     @Override
     public void draw(@NonNull Canvas canvas) {
+        ensureUnclippedForPress();
         glass.draw(canvas);
         if (ripple != null) {
             ripple.draw(canvas);

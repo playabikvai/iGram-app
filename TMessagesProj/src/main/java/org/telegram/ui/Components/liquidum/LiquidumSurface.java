@@ -16,9 +16,12 @@ import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
+import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
+import android.view.View;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
@@ -30,29 +33,36 @@ import org.telegram.messenger.Utilities;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.blur3.LiquidGlassEffect;
 
+import java.lang.ref.WeakReference;
+
 /**
- * A panel of NeoUI's glass (glass.frag through {@link LiquidGlassEffect}) over a blurred snapshot of the screen under
- * its window, taken once when the window is shown ({@link #capture}). An alert, a sheet or a toast is its own window:
- * Android gives it no live backdrop, and UIKit's glass under a modal does not refract what moves under it either, as
- * the screen is dimmed and still. The dim of the window is part of the backdrop the glass sees.
+ * A panel of NeoUI's glass (glass.frag through {@link LiquidGlassEffect}) over a live backdrop pass when a host view
+ * is attached ({@link #setBackdropView}), or over a blurred snapshot of the screen taken when a separate window is shown
+ * ({@link #capture}).
  * <p>
- * Android 13+ with the liquid glass on: the snapshot is recorded into a render node once per change of place, size or
- * snapshot, and the glass effect is a cached RuntimeShader. Below 13, the liquid glass off, or a low-end device: the
- * frosted snapshot under the panel's color (the blur fallback); with no snapshot yet, the color alone. Nothing is
- * allocated on a frame.
+ * Android 13+ with the liquid glass on: records the live backdrop (or snapshot) into a {@link RenderNode} and applies
+ * {@link LiquidGlassEffect} with a chained hardware Gaussian blur for live backdrops.
+ * Android 12 (API 31–32) or liquid glass off with a live backdrop: uses a live frosted {@link RenderEffect} blur
+ * fallback under the panel's fallback tint and {@link LiquidumShape#drawRimFallback}.
+ * Below API 31 or without a live backdrop: uses the frosted snapshot under the panel's color, or the color alone.
  */
 public final class LiquidumSurface extends Drawable {
 
     /** The snapshot's scale down: as Telegram's dialogs take theirs. */
     public static final float SNAPSHOT_DOWNSCALE = 8f;
+    /** Hardware blur radius (dp) used for the live backdrop pass. */
+    private static final float LIVE_BLUR_DP = 14f;
 
     private final Rect shape = new Rect();
     private final RectF shapeF = new RectF();
     private final Path path = new Path();
+    private final Path localPath = new Path();
     private final float[] radii = new float[8];
     private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint bitmapPaint = new Paint(Paint.FILTER_BITMAP_FLAG);
     private final Paint shadowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint rimPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final int[] backdropLoc = new int[2];
 
     private float radiusTop, radiusBottom;
     private int fallbackColor = 0xFFFFFFFF;
@@ -61,12 +71,18 @@ public final class LiquidumSurface extends Drawable {
     private boolean shadow = true;
     private int alpha = 255;
 
+    @Nullable private WeakReference<View> backdropViewRef;
+    private boolean drawingLiveBackdrop;
+
     @Nullable private Bitmap snapshot;
     @Nullable private Matrix snapshotMatrix;
     private int sourceX, sourceY;
 
-    // Android 13+: the snapshot in a node with the glass effect, in a node clipped to the shape
+    // Android 13+: the backdrop in a node with the glass effect, in a node clipped to the shape
     private Object fillNode, shapeNode, effect, outline;
+    // Android 12+: cached frosted blur RenderEffect for non-shader live backdrop fallback
+    private Object liveBlurEffect;
+    private float liveBlurRadiusPx = -1f;
     private boolean recordInvalid = true;
     private boolean recordedDark;
 
@@ -74,6 +90,7 @@ public final class LiquidumSurface extends Drawable {
         fillPaint.setStyle(Paint.Style.FILL);
         shadowPaint.setStyle(Paint.Style.FILL);
         shadowPaint.setColor(0);
+        rimPaint.setStyle(Paint.Style.STROKE);
     }
 
     /** Whether the liquid glass draws (Android 13+, the setting on, not a low-end device). */
@@ -105,6 +122,35 @@ public final class LiquidumSurface extends Drawable {
         }
     }
 
+    /**
+     * Attaches a live view behind this surface so the glass blurs and refracts moving content in real time instead of
+     * relying on a frozen window snapshot. Pass {@code null} to detach.
+     */
+    public void setBackdropView(@Nullable View view) {
+        final View current = backdropViewRef != null ? backdropViewRef.get() : null;
+        if (current != view) {
+            backdropViewRef = view != null ? new WeakReference<>(view) : null;
+            recordInvalid = true;
+            invalidateSelf();
+        }
+    }
+
+    @Nullable
+    private View getLiveBackdropView() {
+        if (backdropViewRef == null) {
+            return null;
+        }
+        final View v = backdropViewRef.get();
+        if (v == null || !v.isAttachedToWindow() || v.getWidth() <= 0 || v.getHeight() <= 0) {
+            return null;
+        }
+        return v;
+    }
+
+    public boolean hasLiveBackdrop() {
+        return getLiveBackdropView() != null;
+    }
+
     public void setSnapshot(@Nullable Bitmap bitmap, @Nullable Matrix matrix) {
         snapshot = bitmap;
         snapshotMatrix = matrix;
@@ -112,8 +158,9 @@ public final class LiquidumSurface extends Drawable {
         invalidateSelf();
     }
 
-    /** Recycles the snapshot (the window has gone). */
+    /** Recycles the snapshot and clears live backdrop display lists (the window has gone). */
     public void releaseSnapshot() {
+        backdropViewRef = null;
         final Bitmap b = snapshot;
         snapshot = null;
         snapshotMatrix = null;
@@ -152,7 +199,7 @@ public final class LiquidumSurface extends Drawable {
         }
     }
 
-    /** The panel's color where no glass draws (the blur fallback lays it over the frosted snapshot, alpha kept). */
+    /** The panel's color where no glass draws (the blur fallback lays it over the frosted backdrop, alpha kept). */
     public void setFallbackColor(int color) {
         if (fallbackColor != color) {
             fallbackColor = color;
@@ -191,8 +238,11 @@ public final class LiquidumSurface extends Drawable {
     }
 
     private void updatePath() {
-        final float h = Math.max(1, shapeF.height());
-        float top = radiusTop, bottom = radiusBottom;
+        final float h = Math.max(1f, shapeF.height());
+        final float w = Math.max(1f, shapeF.width());
+        final float maxR = Math.min(w, h) * 0.5f;
+        float top = Math.max(0f, Math.min(radiusTop, maxR));
+        float bottom = Math.max(0f, Math.min(radiusBottom, maxR));
         if (top + bottom > h) {
             final float k = h / (top + bottom);
             top *= k;
@@ -200,23 +250,26 @@ public final class LiquidumSurface extends Drawable {
         }
         radii[0] = radii[1] = radii[2] = radii[3] = top;
         radii[4] = radii[5] = radii[6] = radii[7] = bottom;
-        path.rewind();
-        if (!shapeF.isEmpty()) {
-            path.addRoundRect(shapeF, radii, Path.Direction.CW);
-        }
+        LiquidumShape.buildCapsulePath(path, shapeF, top, bottom);
     }
 
     @Override
     public void draw(@NonNull Canvas canvas) {
-        if (shape.isEmpty()) {
+        if (shape.isEmpty() || drawingLiveBackdrop) {
             return;
         }
-        final boolean liquid = isLiquid() && hasSnapshot() && canvas.isHardwareAccelerated();
+        final View liveView = getLiveBackdropView();
+        final boolean hasBackdrop = liveView != null || hasSnapshot();
+        final boolean liquid = isLiquid() && hasBackdrop && canvas.isHardwareAccelerated();
         if (shadow) {
             drawShadow(canvas);
         }
         if (liquid && Build.VERSION.SDK_INT >= 33) {
-            drawLiquid(canvas);
+            drawLiquid(canvas, liveView);
+            return;
+        }
+        if (liveView != null && Build.VERSION.SDK_INT >= 31 && canvas.isHardwareAccelerated()) {
+            drawLiveFrostedFallback(canvas, liveView);
             return;
         }
         if (hasSnapshot()) {
@@ -234,11 +287,14 @@ public final class LiquidumSurface extends Drawable {
                 canvas.drawPath(path, fillPaint);
             }
             fillPaint.setColor(Theme.multAlpha(fallbackColor, alpha / 255f));
-        } else {
-            // the color alone, opaque
-            fillPaint.setColor(Theme.multAlpha(fallbackColor | 0xFF000000, alpha / 255f));
+            canvas.drawPath(path, fillPaint);
+            LiquidumShape.drawRimFallback(canvas, path, rimPaint, Theme.isCurrentThemeDark(), alpha / 255f);
+            return;
         }
+        // the color alone, opaque
+        fillPaint.setColor(Theme.multAlpha(fallbackColor | 0xFF000000, alpha / 255f));
         canvas.drawPath(path, fillPaint);
+        LiquidumShape.drawRimFallback(canvas, path, rimPaint, Theme.isCurrentThemeDark(), alpha / 255f);
     }
 
     /** NeoUI's glass shadow (glass_render.dart, appearance.dart): 8pt down, sigma 16.4pt, by the glass's height. */
@@ -263,62 +319,125 @@ public final class LiquidumSurface extends Drawable {
         canvas.restore();
     }
 
-    private void drawLiquid(Canvas canvas) {
-        if (Build.VERSION.SDK_INT < 33) {
+    private void ensureNodes() {
+        if (Build.VERSION.SDK_INT < 29) {
             return;
         }
-        RenderNode fill = (RenderNode) fillNode;
-        RenderNode node = (RenderNode) shapeNode;
-        if (fill == null) {
-            fillNode = fill = new RenderNode("LiquidumSurfaceFill");
-            shapeNode = node = new RenderNode("LiquidumSurface");
-            effect = new LiquidGlassEffect(fill);
+        if (fillNode == null) {
+            fillNode = new RenderNode("LiquidumSurfaceFill");
+            final RenderNode node = new RenderNode("LiquidumSurface");
+            shapeNode = node;
             outline = new Outline();
             node.setClipToOutline(true);
             node.setClipToBounds(true);
         }
-        final boolean dark = Theme.isCurrentThemeDark();
-        if (recordInvalid || dark != recordedDark || !node.hasDisplayList()) {
-            recordInvalid = false;
-            recordedDark = dark;
-            final int w = shape.width(), h = shape.height();
-            fill.setPosition(0, 0, w, h);
-            node.setPosition(0, 0, w, h);
-            final Outline o = (Outline) outline;
-            final float top = radii[0], bottom = radii[4];
-            if (Math.abs(top - bottom) < 0.5f) {
-                o.setRoundRect(0, 0, w, h, top);
-            } else {
-                // the path is in the drawable's coordinates, the node's outline in its own
-                path.offset(-shape.left, -shape.top);
-                o.setPath(path);
-                path.offset(shape.left, shape.top);
+    }
+
+    private void updateNodeOutline(RenderNode node, int w, int h) {
+        final Outline o = (Outline) outline;
+        final float top = radii[0], bottom = radii[4];
+        LiquidumShape.applyOutline(o, w, h, top, bottom, localPath);
+        node.setOutline(o);
+        node.setClipToOutline(true);
+    }
+
+    private void recordBackdrop(@NonNull RenderNode fill, @Nullable View liveView) {
+        final Canvas c = fill.beginRecording();
+        c.save();
+        if (liveView != null) {
+            liveView.getLocationOnScreen(backdropLoc);
+            final float dx = backdropLoc[0] - (shape.left + sourceX);
+            final float dy = backdropLoc[1] - (shape.top + sourceY);
+            c.translate(dx, dy);
+            drawingLiveBackdrop = true;
+            try {
+                liveView.draw(c);
+            } catch (Throwable ignore) {
+            } finally {
+                drawingLiveBackdrop = false;
             }
-            node.setOutline(o);
-
-            ((LiquidGlassEffect) effect).update(
-                    w, h, 0, 0,
-                    top, top, bottom, bottom,
-                    Math.max(1, Math.min(AndroidUtilities.dp(11), Math.min(w, h) / 5)),
-                    0, 0,
-                    tintColor,
-                    0, 0, 1);
-
-            Canvas c = fill.beginRecording();
-            c.save();
+        } else if (hasSnapshot()) {
             c.translate(-(shape.left + sourceX), -(shape.top + sourceY));
             if (snapshotMatrix != null) {
                 c.concat(snapshotMatrix);
             }
             bitmapPaint.setAlpha(255);
             c.drawBitmap(snapshot, 0, 0, bitmapPaint);
-            c.restore();
-            if (Color.alpha(dimColor) != 0) {
-                c.drawColor(dimColor);
-            }
-            fill.endRecording();
+        }
+        c.restore();
+        if (Color.alpha(dimColor) != 0) {
+            c.drawColor(dimColor);
+        }
+        fill.endRecording();
+    }
 
-            c = node.beginRecording();
+    private void drawLiveFrostedFallback(@NonNull Canvas canvas, @NonNull View liveView) {
+        if (Build.VERSION.SDK_INT < 31) {
+            return;
+        }
+        ensureNodes();
+        final RenderNode fill = (RenderNode) fillNode;
+        final RenderNode node = (RenderNode) shapeNode;
+        final int w = shape.width(), h = shape.height();
+        fill.setPosition(0, 0, w, h);
+        node.setPosition(0, 0, w, h);
+        updateNodeOutline(node, w, h);
+
+        final float blurPx = Math.max(1f, AndroidUtilities.dpf2(LIVE_BLUR_DP));
+        if (liveBlurEffect == null || Math.abs(liveBlurRadiusPx - blurPx) > 0.25f) {
+            liveBlurRadiusPx = blurPx;
+            liveBlurEffect = RenderEffect.createBlurEffect(blurPx, blurPx, Shader.TileMode.CLAMP);
+        }
+        fill.setRenderEffect((RenderEffect) liveBlurEffect);
+        recordBackdrop(fill, liveView);
+
+        final Canvas c = node.beginRecording();
+        c.drawRenderNode(fill);
+        c.drawColor(fallbackColor);
+        node.endRecording();
+
+        node.setAlpha(alpha / 255f);
+        canvas.save();
+        canvas.translate(shape.left, shape.top);
+        canvas.drawRenderNode(node);
+        canvas.restore();
+        LiquidumShape.drawRimFallback(canvas, path, rimPaint, Theme.isCurrentThemeDark(), alpha / 255f);
+    }
+
+    private void drawLiquid(@NonNull Canvas canvas, @Nullable View liveView) {
+        if (Build.VERSION.SDK_INT < 33) {
+            return;
+        }
+        ensureNodes();
+        final RenderNode fill = (RenderNode) fillNode;
+        final RenderNode node = (RenderNode) shapeNode;
+        if (effect == null) {
+            effect = new LiquidGlassEffect(fill);
+        }
+        final boolean dark = Theme.isCurrentThemeDark();
+        final boolean live = liveView != null;
+        if (live || recordInvalid || dark != recordedDark || !node.hasDisplayList()) {
+            recordInvalid = false;
+            recordedDark = dark;
+            final int w = shape.width(), h = shape.height();
+            fill.setPosition(0, 0, w, h);
+            node.setPosition(0, 0, w, h);
+            updateNodeOutline(node, w, h);
+
+            final LiquidGlassEffect glassEffect = (LiquidGlassEffect) effect;
+            glassEffect.setBackdropBlurRadius(live ? AndroidUtilities.dpf2(LIVE_BLUR_DP) : 0f);
+            final float top = radii[0], bottom = radii[4];
+            glassEffect.update(
+                    w, h, 0, 0,
+                    top, top, bottom, bottom,
+                    LiquidumShape.thicknessPx(w, h, AndroidUtilities.dp(LiquidumShape.DEFAULT_THICKNESS_DP)),
+                    0, 0,
+                    tintColor,
+                    0, 0, 1);
+
+            recordBackdrop(fill, liveView);
+
+            final Canvas c = node.beginRecording();
             c.drawRenderNode(fill);
             node.endRecording();
         }

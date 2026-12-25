@@ -13,6 +13,8 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Outline;
+import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
@@ -24,6 +26,7 @@ import android.view.MotionEvent;
 import android.view.VelocityTracker;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.Interpolator;
 import android.view.animation.OvershootInterpolator;
@@ -188,8 +191,22 @@ public final class NeoToast {
         }
 
         void attach(ViewGroup decor) {
-            // the screen under it, for its glass
-            LiquidumSurface.capture((bitmap, matrix) -> body.surface.setSnapshot(bitmap, matrix));
+            // Prefer a live backdrop view behind the toast (API 31+ RenderNode/RenderEffect); fall back to snapshot otherwise.
+            View liveUnder = null;
+            if (Build.VERSION.SDK_INT >= 31) {
+                for (int i = 0, n = decor.getChildCount(); i < n; i++) {
+                    final View child = decor.getChildAt(i);
+                    if (child != null && child != this && child.getVisibility() == View.VISIBLE && child.getWidth() > 0 && child.getHeight() > 0) {
+                        liveUnder = child;
+                        break;
+                    }
+                }
+            }
+            if (liveUnder != null) {
+                body.surface.setBackdropView(liveUnder);
+            } else {
+                LiquidumSurface.capture((bitmap, matrix) -> body.surface.setSnapshot(bitmap, matrix));
+            }
             // over the whole screen (the toast travels from above it), touches pass through outside the capsule
             decor.addView(this, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             body.setAlpha(0f);
@@ -371,6 +388,7 @@ public final class NeoToast {
 
         final LiquidumSurface surface = new LiquidumSurface();
         private final int[] location = new int[2];
+        private final Path outlinePath = new Path();
 
         Body(Context context, Request request) {
             super(context);
@@ -378,10 +396,21 @@ public final class NeoToast {
             setGravity(Gravity.CENTER_VERTICAL);
             setWillNotDraw(false);
             setMinimumHeight(dp(48));
+            setClipToOutline(true);
+            setOutlineProvider(new ViewOutlineProvider() {
+                @Override
+                public void getOutline(View view, Outline outline) {
+                    final int w = view.getWidth();
+                    final int h = view.getHeight();
+                    final float r = Math.min(w, h) * 0.5f;
+                    LiquidumShape.applyOutline(outline, w, h, r, r, outlinePath);
+                }
+            });
             final boolean dark = Theme.isCurrentThemeDark();
-            final int label = dark ? 0xFFFFFFFF : 0xFF000000;
+            final int bgColor = Theme.getColor(Theme.key_dialogBackground);
+            final int label = LiquidumVibrant.resolveLabelColor(LiquidumVibrant.luma(bgColor), dark, false);
             setPadding(dp(request.icon != 0 ? 16 : 20), dp(12), dp(20), dp(12));
-            surface.setFallbackColor(Theme.multAlpha(Theme.getColor(Theme.key_dialogBackground), dark ? 0.80f : 0.92f));
+            surface.setFallbackColor(Theme.multAlpha(bgColor, dark ? 0.80f : 0.92f));
 
             if (request.icon != 0) {
                 final ImageView icon = new ImageView(context);
@@ -407,9 +436,21 @@ public final class NeoToast {
         }
 
         @Override
+        protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+            super.onSizeChanged(w, h, oldw, oldh);
+            final float r = Math.min(w, h) * 0.5f;
+            surface.setRadii(r, r);
+            invalidateOutline();
+        }
+
+        @Override
         protected void onLayout(boolean changed, int l, int t, int r, int b) {
             super.onLayout(changed, l, t, r, b);
-            surface.setRadii((b - t) / 2f, (b - t) / 2f);
+            final float radius = Math.min(r - l, b - t) * 0.5f;
+            surface.setRadii(radius, radius);
+            if (changed) {
+                invalidateOutline();
+            }
         }
 
         @Override

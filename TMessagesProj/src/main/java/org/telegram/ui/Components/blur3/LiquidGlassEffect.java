@@ -4,6 +4,7 @@ import android.graphics.Color;
 import android.graphics.RenderEffect;
 import android.graphics.RenderNode;
 import android.graphics.RuntimeShader;
+import android.graphics.Shader;
 
 import androidx.annotation.RequiresApi;
 
@@ -65,6 +66,28 @@ public class LiquidGlassEffect {
     // the press (GlassPress), in the pixels of the screen from the body's origin
     private float pressWash, glowX, glowY, glowInv, glowAlpha;
     private boolean pressChanged;
+
+    // optional live backdrop blur chained before the glass shader (0: input is already blurred)
+    private float backdropBlurPx;
+    private boolean blurChanged;
+
+    /** Chains a hardware Gaussian blur before the glass shader when the node records a live backdrop. */
+    public void setBackdropBlurRadius(float radiusPx) {
+        final float clamped = Math.max(0f, radiusPx);
+        if (Math.abs(backdropBlurPx - clamped) > 0.25f) {
+            backdropBlurPx = clamped;
+            blurChanged = true;
+        }
+    }
+
+    private RenderEffect buildEffect() {
+        final RenderEffect shaderEffect = RenderEffect.createRuntimeShaderEffect(shader, "img");
+        if (backdropBlurPx > 0.5f) {
+            final RenderEffect blurEffect = RenderEffect.createBlurEffect(backdropBlurPx, backdropBlurPx, Shader.TileMode.CLAMP);
+            return RenderEffect.createChainEffect(shaderEffect, blurEffect);
+        }
+        return shaderEffect;
+    }
 
     /**
      * An arrow on a side of the shape (a hint), see {@link org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable#setArrow}.
@@ -149,11 +172,13 @@ public class LiquidGlassEffect {
             this.foregroundColor != foregroundColor ||
             this.dark != isDark ||
             arrowChanged ||
-            pressChanged
+            pressChanged ||
+            blurChanged
         ) {
             initialized = true;
             arrowChanged = false;
             pressChanged = false;
+            blurChanged = false;
             if (arrowHeight > 0) {
                 if (arrowShader == null) {
                     arrowShader = new RuntimeShader(LiquidumShaders.glassArrow());
@@ -220,7 +245,7 @@ public class LiquidGlassEffect {
                 final float originY = (bodyY - nodeOffsetY) / downsample;
                 shader.setFloatUniform("gglow", originX + glowX / downsample, originY + glowY / downsample, glowInv * downsample * downsample, glowAlpha);
             }
-            phaseEffect = RenderEffect.createRuntimeShaderEffect(shader, "img");
+            phaseEffect = buildEffect();
             effectPool[effectIndex] = phaseEffect;
             effectPoolCenterX[effectIndex] = centerX;
             effectPoolCenterY[effectIndex] = centerY;
