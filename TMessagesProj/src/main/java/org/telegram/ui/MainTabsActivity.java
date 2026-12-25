@@ -469,7 +469,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
 
         tabsView.addTabToIgnoreClick(tabs[INDEX_CHATS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_NEWS]);
-        tabs[INDEX_CONTACTS] = tabs[INDEX_CONTACTS];
         tabsView.addTabToIgnoreClick(tabs[INDEX_CONTACTS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_CALLS]);
         tabsView.addTabToIgnoreClick(tabs[INDEX_PROFILE]);
