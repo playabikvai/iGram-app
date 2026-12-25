@@ -1,0 +1,375 @@
+name: iGram one-shot apply all 7 items
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apply-all-7:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout igram-wip
+        uses: actions/checkout@v4
+        with:
+          ref: igram-wip
+          fetch-depth: 1
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Pillow
+        run: pip install --quiet pillow
+
+      - name: Apply all 7 remaining items
+        run: |
+          python3 - << 'PYEOF'
+          import os
+          from pathlib import Path
+          from PIL import Image
+
+          repo = Path(".")
+
+          def replace_once(path_str: str, old: str, new: str, label: str):
+              p = repo / path_str
+              text = p.read_text(encoding="utf-8")
+              count = text.count(old)
+              assert count == 1, f"[{label}] expected 1 match in {path_str}, found {count}"
+              p.write_text(text.replace(old, new, 1), encoding="utf-8")
+              print(f"OK [{label}] updated {path_str}")
+
+          # ------------------------------------------------------------------
+          # 1. Binary icon replacements (Icons/ -> res-cherrygram/)
+          # ------------------------------------------------------------------
+          res = repo / "TMessagesProj/src/main/res-cherrygram"
+          icons = repo / "Icons"
+
+          def replace_webp(target: Path, src: Path):
+              assert target.exists(), f"missing target: {target}"
+              assert src.exists(), f"missing source: {src}"
+              with Image.open(target) as orig:
+                  t_size = orig.size
+                  t_mode = orig.mode
+                  t_fmt = orig.format
+              assert t_fmt == "WEBP", f"expected WEBP target {target}, got {t_fmt}"
+              with Image.open(src) as s:
+                  if t_mode == "RGB":
+                      rgba = s.convert("RGBA")
+                      bg = Image.new("RGB", rgba.size, (255, 255, 255))
+                      bg.paste(rgba, mask=rgba.split()[3])
+                      img = bg
+                  else:
+                      img = s.convert(t_mode)
+                  img = img.resize(t_size, Image.Resampling.LANCZOS)
+                  img.save(target, format="WEBP", quality=92, method=6)
+              with Image.open(target) as check:
+                  assert check.size == t_size, f"size mismatch {target}: {check.size} != {t_size}"
+                  assert check.format == "WEBP", f"format mismatch {target}: {check.format}"
+              print(f"OK [icon] {target.relative_to(repo)} <- {src.name} ({t_size[0]}x{t_size[1]} {t_mode} WEBP)")
+
+          single_map = {
+              "drawable-xxxhdpi/ig_splash_icon.webp": "igram-glass-i.png",
+              "drawable-xxxhdpi/ig_logo_intro.webp": "igram-glass-i.png",
+              "drawable-xxxhdpi/ig_icon_fg_default.webp": "igram-adaptive-foreground.png",
+              "drawable-xxxhdpi/ig_camera_icon.webp": "igram-camera.png",
+          }
+          for rel_target, src_name in single_map.items():
+              replace_webp(res / rel_target, icons / src_name)
+
+          variants = {
+              "default": "igram-icon-main.png",
+              "christmas": "igram-icon-christmas.png",
+              "dark": "igram-icon-dark.png",
+              "green": "igram-icon-green.png",
+              "harrypotter": "igram-icon-wizard.png",
+              "lagoon": "igram-icon-laguna.png",
+              "lavender": "igram-icon-lavender.png",
+              "minecraft": "igram-icon-pixel.png",
+              "night": "igram-icon-nox.png",
+              "nowruz": "igram-icon-sakura.png",
+              "pearl": "igram-icon-pearl.png",
+              "rosegold": "igram-icon-rose.png",
+              "rug": "igram-icon-persian-carpet.png",
+              "sunrise": "igram-icon-sunrise.png",
+              "sunset": "igram-icon-sunset.png",
+              "violet": "igram-icon-violet.png",
+              "winter": "igram-icon-winter.png",
+              "yalda": "igram-icon-yalda.png",
+          }
+          icon_count = len(single_map)
+          for variant, src_name in variants.items():
+              src = icons / src_name
+              bg_target = res / f"drawable-xxxhdpi/ig_icon_bg_{variant}.webp"
+              if bg_target.exists():
+                  replace_webp(bg_target, src)
+                  icon_count += 1
+              for density in ("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"):
+                  mip_target = res / f"mipmap-{density}/ig_launcher_{variant}.webp"
+                  if mip_target.exists():
+                      replace_webp(mip_target, src)
+                      icon_count += 1
+          print(f"OK [Item 1] replaced {icon_count} WEBP icon files")
+
+          # ------------------------------------------------------------------
+          # 2. ChatActivity.java (Item 5: GlassMenuStyle metrics alignment)
+          # ------------------------------------------------------------------
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java",
+              "                popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)\n"
+              "                        .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))\n"
+              "                        .setRadius(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS))\n"
+              "                        .setPadding(dp(8)));",
+              "                popupLayout.setMinimumWidth(AndroidUtilities.dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.WIDTH));\n"
+              "                popupLayout.setBackground(scrimBlur3Factory.create(popupLayout, true)\n"
+              "                        .setColorProvider(BlurredBackgroundProviderImpl.messageMenuBackground(resourceProvider))\n"
+              "                        .setRadius(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.RADIUS))\n"
+              "                        .setPadding(dp(org.telegram.ui.Components.liquidum.GlassMenuStyle.PAD)));",
+              "Item 2 ChatActivity GlassMenuStyle",
+          )
+
+          # ------------------------------------------------------------------
+          # 3. ChatActivityEnterView.java (Item 21: input bar capsule sizing)
+          # ------------------------------------------------------------------
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/Components/ChatActivityEnterView.java",
+              "        public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable blurredBackgroundDrawable) {\n"
+              "            this.blurredBackgroundDrawable = blurredBackgroundDrawable;\n"
+              "            this.blurredBackgroundDrawable.setRadius(dp(22));\n"
+              "            this.blurredBackgroundDrawable.setPadding(dp(4));\n"
+              "        }",
+              "        public void setBlurredBackgroundDrawable(BlurredBackgroundDrawable blurredBackgroundDrawable) {\n"
+              "            this.blurredBackgroundDrawable = blurredBackgroundDrawable;\n"
+              "            this.blurredBackgroundDrawable.setRadius(dp(DEFAULT_HEIGHT / 2f));\n"
+              "            this.blurredBackgroundDrawable.setPadding(dp(4));\n"
+              "        }",
+              "Item 3 ChatActivityEnterView capsule radius",
+          )
+
+          # ------------------------------------------------------------------
+          # 4. LoginActivity.java (Items 12 & 13)
+          # ------------------------------------------------------------------
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java",
+              "                if (statusBarSpacer.getMinimumHeight() != statusBarHeight) {\n"
+              "                    statusBarSpacer.setMinimumHeight(statusBarHeight);\n"
+              "                }",
+              "                if (statusBarSpacer.getMinimumHeight() != statusBarHeight) {\n"
+              "                    statusBarSpacer.setMinimumHeight(statusBarHeight);\n"
+              "                }\n"
+              "                android.view.ViewGroup.LayoutParams statusBarSpacerLp = statusBarSpacer.getLayoutParams();\n"
+              "                if (statusBarSpacerLp != null && statusBarSpacerLp.height != statusBarHeight) {\n"
+              "                    statusBarSpacerLp.height = statusBarHeight;\n"
+              "                    statusBarSpacer.setLayoutParams(statusBarSpacerLp);\n"
+              "                }",
+              "Item 4a LoginActivity statusBarSpacer height",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java",
+              "            confirmTextView = new TextView(context);\n"
+              "            confirmTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15); // iGram: iOS 15pt subtitle\n"
+              "            confirmTextView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);\n"
+              "\n"
+              "            titleTextView = new TextView(context);\n"
+              "            titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 18);",
+              "            confirmTextView = new TextView(context);\n"
+              "            confirmTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 17); // iGram: iOS 17pt subtitle\n"
+              "            confirmTextView.setLineSpacing(AndroidUtilities.dp(2), 1.0f);\n"
+              "\n"
+              "            titleTextView = new TextView(context);\n"
+              "            titleTextView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 28);",
+              "Item 4b LoginActivitySmsView typography",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java",
+              "                if (currentType == AUTH_TYPE_MESSAGE && !AndroidUtilities.isSmallScreen()) {\n"
+              "                    blueImageView.setTranslationY(-AndroidUtilities.dp(24));\n"
+              "                }\n"
+              "                frameLayout.addView(blueImageView, LayoutHelper.createFrame(size, size, Gravity.LEFT | Gravity.TOP, 0, 0, 0, currentType == AUTH_TYPE_MESSAGE && !AndroidUtilities.isSmallScreen() ? -AndroidUtilities.dp(16) : 0));",
+              "                frameLayout.addView(blueImageView, LayoutHelper.createFrame(size, size, Gravity.LEFT | Gravity.TOP, 0, 0, 0, 0));",
+              "Item 4c LoginActivity blueImageView clearance",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/LoginActivity.java",
+              "                addView(codeFieldContainer, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 42, Gravity.CENTER_HORIZONTAL, 0, 32, 0, 0));",
+              "                addView(codeFieldContainer, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 52, Gravity.CENTER_HORIZONTAL, 0, 32, 0, 0));",
+              "Item 4d LoginActivity codeFieldContainer height",
+          )
+
+          # ------------------------------------------------------------------
+          # 5. DialogsActivity.java (Item 23, Item 6, Trash unread dot)
+          # ------------------------------------------------------------------
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
+              "                /*logoDrawable = ContextCompat.getDrawable(context, R.drawable.telegram_logo_2).mutate();\n"
+              "                logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());\n"
+              "                // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the\n"
+              "                // theme hook only recolors when the color differs from the last one applied\n"
+              "                logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);\n"
+              "                SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));\n"
+              "                ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);\n"
+              "                actionBar.setTitle(actionBarDefaultTitle = ssb, statusDrawable);\n"
+              "                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);*/\n"
+              "\n"
+              "                actionBar.setTitle(actionBarDefaultTitle = getString(R.string.Chats), statusDrawable, true);\n"
+              "                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);",
+              "                logoDrawable = ContextCompat.getDrawable(context, R.drawable.telegram_logo_2).mutate();\n"
+              "                logoDrawable.setBounds(0, dp(2), logoDrawable.getIntrinsicWidth(), dp(2) + logoDrawable.getIntrinsicHeight());\n"
+              "                // a new drawable (also when the view is recreated after a theme switch made elsewhere): remember its tint, the\n"
+              "                // theme hook only recolors when the color differs from the last one applied\n"
+              "                logoDrawable.setColorFilter(lastLogoDrawableColor = getThemedColor(Theme.key_telegram_color_dialogsLogo), PorterDuff.Mode.MULTIPLY);\n"
+              "                SpannableStringBuilder ssb = new SpannableStringBuilder(getString(R.string.AppName));\n"
+              "                ssb.setSpan(new ImageSpan(logoDrawable), 0, ssb.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);\n"
+              "                actionBar.setTitle(actionBarDefaultTitle = ssb, statusDrawable);\n"
+              "                if (actionBar.getTitleTextView() != null) {\n"
+              "                    actionBar.getTitleTextView().setGravity(Gravity.CENTER);\n"
+              "                }\n"
+              "                updateStatus(UserConfig.getInstance(currentAccount).getCurrentUser(), false);",
+              "Item 5a DialogsActivity restore logoDrawable and center",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
+              "            topBubblesFadeView.setAlpha(Math.max(filtersTabVisibility, topPanelsVisibility));",
+              "            topBubblesFadeView.setAlpha(igramGlassHeader() ? 0f : Math.max(filtersTabVisibility, topPanelsVisibility));",
+              "Item 5b DialogsActivity hide topBubblesFadeView with glass header",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
+              "            io.add(R.drawable.msg_delete, getString(R.string.IG_TrashOpen), () -> presentFragment(new ply.igram.trash.IGramTrashActivity())); // iGram Trash",
+              "            io.add(R.drawable.msg_delete, ply.igram.trash.IGramTrash.titleWithUnreadDot(currentAccount, getString(R.string.IG_TrashOpen)), () -> presentFragment(new ply.igram.trash.IGramTrashActivity())); // iGram Trash",
+              "Item 5c DialogsActivity Trash unread dot (archive)",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/DialogsActivity.java",
+              "        io.add(R.drawable.msg_delete, getString(R.string.IG_TrashOpen), () -> presentFragment(new ply.igram.trash.IGramTrashActivity()));",
+              "        io.add(R.drawable.msg_delete, ply.igram.trash.IGramTrash.titleWithUnreadDot(currentAccount, getString(R.string.IG_TrashOpen)), () -> presentFragment(new ply.igram.trash.IGramTrashActivity()));",
+              "Item 5d DialogsActivity Trash unread dot (main)",
+          )
+
+          # ------------------------------------------------------------------
+          # 6. DialogCell.java (Item 16: avatar/row geometry)
+          # ------------------------------------------------------------------
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java",
+              "    public int avatarStart = 11;\n"
+              "    public int messagePaddingStart = 72;\n"
+              "    public int heightDefault = 70;\n"
+              "    public int heightThreeLines = 76;",
+              "    public int avatarStart = 12;\n"
+              "    public int messagePaddingStart = 78;\n"
+              "    public int heightDefault = 76;\n"
+              "    public int heightThreeLines = 80;",
+              "Item 6a DialogCell metrics",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java",
+              "        if (useForceThreeLines || SharedConfig.useThreeLinesLayout) {\n"
+              "            avatarTop = dp(11);\n"
+              "            messageNameTop = dp(32);\n"
+              "            timeTop = dp(13);\n"
+              "            errorTop = dp(42.33f);\n"
+              "            pinTop = dp(43);\n"
+              "            countTop = dp(42.33f);\n"
+              "            checkDrawTop = dp(13);",
+              "        if (useForceThreeLines || SharedConfig.useThreeLinesLayout) {\n"
+              "            avatarTop = dp(12);\n"
+              "            messageNameTop = dp(34);\n"
+              "            timeTop = dp(15);\n"
+              "            errorTop = dp(44.33f);\n"
+              "            pinTop = dp(45);\n"
+              "            countTop = dp(44.33f);\n"
+              "            checkDrawTop = dp(15);",
+              "Item 6b DialogCell 3-line avatar/row offsets",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/Cells/DialogCell.java",
+              "            avatarTop = dp(9);\n"
+              "            messageNameTop = dp(31);\n"
+              "            timeTop = dp(16);\n"
+              "            errorTop = dp(38);\n"
+              "            pinTop = dp(39);\n"
+              "            countTop = isTopic ? dp(35f) : dp(38f);\n"
+              "            checkDrawTop = dp(17);\n"
+              "            messageWidth = getMeasuredWidth() - dp(messagePaddingStart + 20 - (LocaleController.isRTL ? 0 : 12));\n"
+              "\n"
+              "            if (LocaleController.isRTL) {\n"
+              "                buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(22);\n"
+              "                avatarLeft = getMeasuredWidth() - dp(52 + avatarStart);\n"
+              "                thumbLeft = avatarLeft - dp(11 + (thumbsCount * (thumbSize + 2) - 2));\n"
+              "            } else {\n"
+              "                buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(messagePaddingStart + 4);\n"
+              "                avatarLeft = dp(avatarStart);\n"
+              "                thumbLeft = avatarLeft + dp(56 + 11);\n"
+              "            }\n"
+              "            storyParams.originalAvatarRect.set(avatarLeft, avatarTop, avatarLeft + dp(52), avatarTop + dp(52));",
+              "            avatarTop = dp(10);\n"
+              "            messageNameTop = dp(33);\n"
+              "            timeTop = dp(18);\n"
+              "            errorTop = dp(40);\n"
+              "            pinTop = dp(41);\n"
+              "            countTop = isTopic ? dp(37f) : dp(40f);\n"
+              "            checkDrawTop = dp(19);\n"
+              "            messageWidth = getMeasuredWidth() - dp(messagePaddingStart + 20 - (LocaleController.isRTL ? 0 : 12));\n"
+              "\n"
+              "            if (LocaleController.isRTL) {\n"
+              "                buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(22);\n"
+              "                avatarLeft = getMeasuredWidth() - dp(56 + avatarStart);\n"
+              "                thumbLeft = avatarLeft - dp(11 + (thumbsCount * (thumbSize + 2) - 2));\n"
+              "            } else {\n"
+              "                buttonLeft = typingLeft = messageLeft = messageNameLeft = dp(messagePaddingStart + 4);\n"
+              "                avatarLeft = dp(avatarStart);\n"
+              "                thumbLeft = avatarLeft + dp(56 + 11);\n"
+              "            }\n"
+              "            storyParams.originalAvatarRect.set(avatarLeft, avatarTop, avatarLeft + dp(56), avatarTop + dp(56));",
+              "Item 6c DialogCell 2-line avatar/row offsets",
+          )
+
+          # ------------------------------------------------------------------
+          # 7. Theme.java (Day theme pattern wallpaper)
+          # ------------------------------------------------------------------
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java",
+              "                themeAccentsMap.put(themeAccent.id, themeAccent);",
+              "                if (\"Day\".equals(name) && TextUtils.isEmpty(themeAccent.patternSlug)) {\n"
+              "                    themeAccent.patternSlug = \"fqv01SQemVIBAAAApND8LDRUhRU\";\n"
+              "                    themeAccent.patternIntensity = 0.40f;\n"
+              "                    themeAccent.backgroundRotation = 0;\n"
+              "                    themeAccent.backgroundOverrideColor = 0xffd7e8f4L;\n"
+              "                    themeAccent.backgroundGradientOverrideColor1 = 0xffeef4deL;\n"
+              "                    themeAccent.backgroundGradientOverrideColor2 = 0xffd1e5f5L;\n"
+              "                    themeAccent.backgroundGradientOverrideColor3 = 0xffe3eef8L;\n"
+              "                }\n"
+              "                themeAccentsMap.put(themeAccent.id, themeAccent);",
+              "Item 7a Theme Day pattern wallpaper",
+          )
+          replace_once(
+              "TMessagesProj/src/main/java/org/telegram/ui/ActionBar/Theme.java",
+              "        themeInfo.name = \"Day\";\n"
+              "        themeInfo.assetName = \"day.attheme\";\n"
+              "        themeInfo.previewBackgroundColor = 0xffffffff;",
+              "        themeInfo.name = \"Day\";\n"
+              "        themeInfo.assetName = \"day.attheme\";\n"
+              "        themeInfo.previewBackgroundColor = 0xffd7e8f4;",
+              "Item 7b Theme Day previewBackgroundColor",
+          )
+
+          print("ALL 7 ITEMS APPLIED CLEANLY!")
+
+          PYEOF
+
+      - name: Commit and push changes to igram-wip
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git status --short
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No changes to commit."
+            exit 0
+          fi
+          git commit -m "iGram: apply all 7 remaining items (icons, menus, capsule, login, dialogs, cells, day theme)"
+          git push origin igram-wip
+          echo "COMMIT_SHA=$(git rev-parse HEAD)"
+          git show --stat HEAD
