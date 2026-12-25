@@ -297,6 +297,13 @@ class TelegramSettingsHelper(
     }
 
     fun injectAccounts(adapter: UniversalAdapter, items: MutableList<UItem>, accountNumbers: ArrayList<Int>, user: TLRPC.User?) {
+        if (ply.igram.guest.IGramGuest.blocksAccountSwitch(UserConfig.selectedAccount)) {
+            if (!CherrygramAppearanceConfig.showAccounts) {
+                injectMyProfile(items, user)
+                items.add(UItem.asShadow(null))
+            }
+            return
+        }
         val otherAccounts = ArrayList(accountNumbers.filter { it != UserConfig.selectedAccount })
         val addAccountItem = SettingsActivity.AccountsActionCell.Factory.of(1392, SettingsActivity.AccountsActionCell.TYPE_ADD, null, false)
 
@@ -454,6 +461,10 @@ class TelegramSettingsHelper(
         when (item.id) {
             1390 -> CherrygramPreferencesNavigator.createCherrySettings(fragment)
             1392 -> {
+                if (ply.igram.guest.IGramGuest.blocksAccountSwitch(UserConfig.selectedAccount)) {
+                    ply.igram.guest.IGramGuest.toastBlocked(fragment.context)
+                    return
+                }
                 var freeAccounts = 0
                 var availableAccount: Int? = null
                 for (a in UserConfig.MAX_ACCOUNT_COUNT - 1 downTo 0) {
