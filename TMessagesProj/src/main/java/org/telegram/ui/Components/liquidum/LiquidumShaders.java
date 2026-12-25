@@ -16,7 +16,7 @@ public final class LiquidumShaders {
     private LiquidumShaders() {
     }
 
-    private static String glass, glassArrow, lens, scrollEdge;
+    private static String glass, glassArrow, lens, scrollEdge, vibrant;
 
     /** glass.frag for a lone box with continuous corners. */
     public static synchronized String glass() {
@@ -53,5 +53,13 @@ public final class LiquidumShaders {
             scrollEdge = AndroidUtilities.readRes(R.raw.liquidum_scroll_edge);
         }
         return scrollEdge;
+    }
+
+    /** vibrant.frag: UIKit's vibrant label matrix over liquid glass. */
+    public static synchronized String vibrant() {
+        if (vibrant == null) {
+            vibrant = AndroidUtilities.readRes(R.raw.liquidum_vibrant);
+        }
+        return vibrant;
     }
 }

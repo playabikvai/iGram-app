@@ -1,0 +1,30 @@
+// iGram Liquidum port: vibrant.frag of NeoUI's glass engine (packages/flutter/liquidum/shaders/vibrant.frag,
+// adapted from Liquidum 1.1.0, MIT License, Copyright (c) 2026 Mohammed AL-Samarraie), ported to AGSL.
+//
+// A vibrant label on glass (UIKit draws a glass button's title and image through a vibrantColorMatrix): where the
+// label's glyphs are, what is under them (the glass) through a color matrix, plus the label's color.
+// UIKit's matrix (iOS 26.5) is 1.5 times the color less 1.4 times its luma, offset by 0.9: the label shows 0.69 of
+// the matrix on the glass under it, plus 0.9 times its own color.
+
+uniform shader img;     // the glass behind the label
+uniform shader mask;    // the label's alpha mask
+uniform float4 uRect;   // the label mask's box in pixels: left, top, width, height
+uniform float4 uMatrix; // color gain (1.5), luma weight (1.4), scale (0.69), strength (0..1)
+uniform float4 uColor;  // the label's color times UIKit's offset (rgb); alpha unused
+
+const float3 kLuma = float3(0.2126, 0.7152, 0.0722);
+
+half4 main(float2 fragCoord) {
+  half4 base = img.eval(fragCoord);
+  float3 c = float3(base.rgb);
+  float a = 0.0;
+  if (uRect.z > 0.0 && uRect.w > 0.0) {
+    float2 m = (fragCoord - uRect.xy) / uRect.zw;
+    if (m.x >= 0.0 && m.y >= 0.0 && m.x <= 1.0 && m.y <= 1.0) {
+      half4 ma = mask.eval(m * uRect.zw);
+      a = float(ma.a) * uMatrix.w;
+    }
+  }
+  float3 v = clamp(uMatrix.z * (uMatrix.x * c - uMatrix.y * dot(c, kLuma)) + uColor.rgb, 0.0, 1.0);
+  return half4(mix(c, v, a), float(base.a));
+}

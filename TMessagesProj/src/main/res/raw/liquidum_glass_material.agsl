@@ -237,8 +237,12 @@ float3 bleed(float3 c, bool dark) {
                dot(float4(0.373, 1.080, 0.876, -0.197), b)) - 2.072 * luma * luma;
     return clamp(v, 0.0, 1.0);
   }
-  v = float3(dot(float4(0.586, 0.423, 0.100, -0.030), b),
-             dot(float4(0.146, 0.748, 0.092, 0.054), b),
-             dot(float4(0.143, 0.394, 0.540, -0.008), b));
+  // Balanced light-mode bleed: suppresses yellow/green cast on neutral white/gray backdrops.
+  float sat = max(c.r, max(c.g, c.b)) - min(c.r, min(c.g, c.b));
+  float3 raw = float3(dot(float4(0.586, 0.423, 0.100, -0.030), b),
+                      dot(float4(0.146, 0.748, 0.092, 0.054), b),
+                      dot(float4(0.143, 0.394, 0.540, -0.008), b));
+  float3 neutral = float3(luma * 0.985 + 0.015);
+  v = mix(neutral, raw, smoothstep(0.04, 0.24, sat));
   return clamp(v, 0.0, 0.948);
 }
