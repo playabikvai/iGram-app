@@ -1271,16 +1271,14 @@ public class BlurredBackgroundDrawable extends GlassDrawable implements Theme.Co
         private boolean clipToOutline = true;
         private final RectF sourceBounds = new RectF();
 
-        /** How much the lens is downsampled: as the source is. */
+        /**
+         * Run the Liquidum glass shader at native resolution (matching NeoUI's
+         * glass.frag: k = devicePixelRatio) so the 1pt rim, continuous-corner AA edge,
+         * and refraction are not upscaled 5x from GLASS_DOWNSAMPLE. Backdrop blur
+         * remains downsampled inside source.draw().
+         */
         private int getLensDownsample() {
-            if (liquidGlassEffect == null || Build.VERSION.SDK_INT < 33 || !(source instanceof GlassFadeBlurredDrawable.GlassFadeDownsampledSource)) {
-                return 1;
-            }
-            final GlassFadeBlurredDrawable.GlassFadeDownsampledSource downsampled = (GlassFadeBlurredDrawable.GlassFadeDownsampledSource) source;
-            if (!downsampled.isDownsampledSourceSupported()) {
-                return 1;
-            }
-            return Math.max(downsampled.getDownsample(), 1);
+            return 1;
         }
 
         ImplRenderNode() {
