@@ -34,6 +34,12 @@ object CherrygramMessagesConfig {
                 .putBoolean("IG_iOSMessageMenuMigrated1", true)
                 .apply()
         }
+        if (!sharedPreferences.getBoolean("IG_iOSBubbleTailMigrated1", false)) {
+            sharedPreferences.edit()
+                .putInt("CP_BubbleTailStyle", BUBBLE_TAIL_IOS)
+                .putBoolean("IG_iOSBubbleTailMigrated1", true)
+                .apply()
+        }
     }
 
     /** Gemini AI start */
@@ -109,7 +115,7 @@ object CherrygramMessagesConfig {
     const val BUBBLE_TAIL_TELEGRAM = 0
     const val BUBBLE_TAIL_IOS = 1
     const val BUBBLE_TAIL_NONE = 2
-    var bubbleTailStyle by sharedPreferences.int("CP_BubbleTailStyle", BUBBLE_TAIL_NONE)
+    var bubbleTailStyle by sharedPreferences.int("CP_BubbleTailStyle", BUBBLE_TAIL_IOS)
 
     var bubbleStroke by sharedPreferences.boolean("CP_BubbleStroke", false)
     const val BUBBLE_STROKE_WIDTH_DEFAULT = 4
