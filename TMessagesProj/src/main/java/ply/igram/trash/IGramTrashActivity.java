@@ -12,6 +12,8 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -19,6 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ChatObject;
 import org.telegram.messenger.DialogObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MessagesController;
@@ -49,12 +52,21 @@ public class IGramTrashActivity extends BaseFragment {
     private static final int MENU_SORT_SENT = 12;
     private static final int MENU_SORT_MOST = 13;
 
+    private static final int FILTER_ALL = 0;
+    private static final int FILTER_GROUPS = 1;
+    private static final int FILTER_CONTACTS = 2;
+    private static final int FILTER_BOTS = 3;
+    private static final int FILTER_CHANNELS = 4;
+
     private static int sort = IGramTrash.SORT_NEWEST_DELETION;
 
     private RecyclerListView listView;
     private TextView emptyView;
+    private TextView[] tabViews;
+    private int filterTab = FILTER_ALL;
     private final ArrayList<IGramTrash.DialogSummary> all = new ArrayList<>();
     private final ArrayList<IGramTrash.DialogSummary> shown = new ArrayList<>();
+    private final java.util.HashMap<Long, String> nameCache = new java.util.HashMap<>();
     private String query = "";
     private Adapter adapter;
 
@@ -99,8 +111,48 @@ public class IGramTrashActivity extends BaseFragment {
         final FrameLayout frame = new FrameLayout(context);
         frame.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
 
+        final HorizontalScrollView tabsScroll = new HorizontalScrollView(context);
+        tabsScroll.setHorizontalScrollBarEnabled(false);
+        tabsScroll.setBackgroundColor(Theme.getColor(Theme.key_windowBackgroundWhite));
+        final LinearLayout tabsRow = new LinearLayout(context);
+        tabsRow.setOrientation(LinearLayout.HORIZONTAL);
+        tabsRow.setGravity(Gravity.CENTER_VERTICAL);
+        tabsRow.setPadding(AndroidUtilities.dp(12), AndroidUtilities.dp(6), AndroidUtilities.dp(12), AndroidUtilities.dp(6));
+        final String[] tabLabels = {
+                LocaleController.getString(R.string.FilterAllChatsShort),
+                LocaleController.getString(R.string.FilterGroups),
+                LocaleController.getString(R.string.FilterContacts),
+                LocaleController.getString(R.string.FilterBots),
+                LocaleController.getString(R.string.FilterChannels)
+        };
+        tabViews = new TextView[tabLabels.length];
+        for (int i = 0; i < tabLabels.length; i++) {
+            final int idx = i;
+            final TextView tab = new TextView(context);
+            tab.setText(tabLabels[i]);
+            tab.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
+            tab.setTypeface(AndroidUtilities.bold());
+            tab.setSingleLine(true);
+            tab.setGravity(Gravity.CENTER);
+            tab.setPadding(AndroidUtilities.dp(14), AndroidUtilities.dp(6), AndroidUtilities.dp(14), AndroidUtilities.dp(6));
+            tab.setOnClickListener(v -> {
+                if (filterTab != idx) {
+                    filterTab = idx;
+                    updateTabStyles();
+                    applyFilter();
+                }
+            });
+            tabViews[i] = tab;
+            tabsRow.addView(tab, LayoutHelper.createLinear(LayoutHelper.WRAP_CONTENT, 32, Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+        }
+        updateTabStyles();
+        tabsScroll.addView(tabsRow, LayoutHelper.createFrame(LayoutHelper.WRAP_CONTENT, LayoutHelper.MATCH_PARENT));
+        frame.addView(tabsScroll, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 44, Gravity.TOP));
+
         listView = new RecyclerListView(context);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
+        listView.setHasFixedSize(true);
+        listView.setItemAnimator(null);
         listView.setAdapter(adapter = new Adapter());
         listView.setOnItemClickListener((view, position) -> {
             if (position >= 0 && position < shown.size()) {
@@ -114,7 +166,7 @@ public class IGramTrashActivity extends BaseFragment {
             }
             return false;
         });
-        frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT));
+        frame.addView(listView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.TOP, 0, 44, 0, 0));
 
         emptyView = new TextView(context);
         emptyView.setText(LocaleController.getString(R.string.IG_TrashEmpty));
@@ -122,7 +174,7 @@ public class IGramTrashActivity extends BaseFragment {
         emptyView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 16);
         emptyView.setGravity(Gravity.CENTER);
         emptyView.setVisibility(View.GONE);
-        frame.addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 32, 0, 32, 0));
+        frame.addView(emptyView, LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, LayoutHelper.MATCH_PARENT, Gravity.CENTER, 32, 44, 32, 0));
 
         fragmentView = frame;
         return fragmentView;
@@ -131,13 +183,50 @@ public class IGramTrashActivity extends BaseFragment {
     @Override
     public void onResume() {
         super.onResume();
+        IGramTrash.markSeen(currentAccount);
         reload(); // also after coming back from a chat where messages were deleted
+    }
+
+    private void updateTabStyles() {
+        if (tabViews == null) {
+            return;
+        }
+        final int activeBg = Theme.getColor(Theme.key_featuredStickers_addButton);
+        final int activeFg = Theme.getColor(Theme.key_featuredStickers_buttonText);
+        final int inactiveBg = Theme.getColor(Theme.key_windowBackgroundGray);
+        final int inactiveFg = Theme.getColor(Theme.key_windowBackgroundWhiteGrayText);
+        for (int i = 0; i < tabViews.length; i++) {
+            final boolean active = i == filterTab;
+            tabViews[i].setTextColor(active ? activeFg : inactiveFg);
+            tabViews[i].setBackground(Theme.createRoundRectDrawable(AndroidUtilities.dp(16), active ? activeBg : inactiveBg));
+        }
+    }
+
+    private boolean matchesFilterTab(long dialogId) {
+        if (filterTab == FILTER_ALL) {
+            return true;
+        }
+        final TLObject peer = peerOf(currentAccount, dialogId);
+        if (peer instanceof TLRPC.User) {
+            final boolean isBot = ((TLRPC.User) peer).bot;
+            return filterTab == FILTER_BOTS ? isBot : (filterTab == FILTER_CONTACTS && !isBot);
+        }
+        if (peer instanceof TLRPC.Chat) {
+            final boolean isChannel = ChatObject.isChannelAndNotMegaGroup((TLRPC.Chat) peer);
+            return filterTab == FILTER_CHANNELS ? isChannel : (filterTab == FILTER_GROUPS && !isChannel);
+        }
+        return filterTab == FILTER_GROUPS ? dialogId < 0 : (filterTab == FILTER_CONTACTS && dialogId > 0);
     }
 
     private void reload() {
         IGramTrash.loadDialogs(currentAccount, sort, list -> {
             all.clear();
             all.addAll(list);
+            nameCache.clear();
+            for (int i = 0; i < all.size(); i++) {
+                final long id = all.get(i).dialogId;
+                nameCache.put(id, nameOf(currentAccount, id));
+            }
             applyFilter();
         });
     }
@@ -149,14 +238,14 @@ public class IGramTrashActivity extends BaseFragment {
 
     private void applyFilter() {
         shown.clear();
-        if (TextUtils.isEmpty(query)) {
-            shown.addAll(all);
-        } else {
-            for (int i = 0; i < all.size(); i++) {
-                final IGramTrash.DialogSummary d = all.get(i);
-                if (d.allText != null && d.allText.contains(query) || chatName(d.dialogId).toLowerCase(Locale.ROOT).contains(query)) {
-                    shown.add(d);
-                }
+        final boolean hasQuery = !TextUtils.isEmpty(query);
+        for (int i = 0; i < all.size(); i++) {
+            final IGramTrash.DialogSummary d = all.get(i);
+            if (!matchesFilterTab(d.dialogId)) {
+                continue;
+            }
+            if (!hasQuery || (d.allText != null && d.allText.contains(query)) || chatName(d.dialogId).toLowerCase(Locale.ROOT).contains(query)) {
+                shown.add(d);
             }
         }
         if (adapter != null) {
@@ -199,7 +288,13 @@ public class IGramTrashActivity extends BaseFragment {
     }
 
     private String chatName(long id) {
-        return nameOf(currentAccount, id);
+        final String cached = nameCache.get(id);
+        if (cached != null) {
+            return cached;
+        }
+        final String computed = nameOf(currentAccount, id);
+        nameCache.put(id, computed);
+        return computed;
     }
 
     static String mediaLabel(int media) {
