@@ -221,37 +221,20 @@ object DonatesManager {
         loadLocalList(context, FILE_NAME, verifiedUserIds)
 
     fun checkAllDonatedAccounts(): Boolean {
-        for (i in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
-            val userConfig = AccountInstance.getInstance(i).userConfig
-            val currentUser = userConfig?.currentUser
-            val userId = currentUser?.id ?: 0L
-
-            if (userConfig != null && userConfig.isClientActivated && userId != 0L) {
-                if (didUserDonate(userId)) {
-                    if (CherrygramCoreConfig.isDevBuild()) println("Account's ID is in the list: $userId")
-                    return true
-                } else {
-                    if (CherrygramCoreConfig.isDevBuild()) println("Account's ID is not in the list: $userId")
-                }
-            }
-        }
-        return false
+        // iGram: all local iGram Pro features are free for everyone.
+        return true
     }
 
     fun didUserDonate(userId: Long): Boolean {
-        synchronized(verifiedUserIds) {
-            return verifiedUserIds.contains(userId) || didUserDonateForMarketplace(userId)
-        }
+        return true
     }
 
     fun didUserDonate2(userId: Long): Boolean {
-        synchronized(verifiedUserIds) {
-            return verifiedUserIds.contains(userId)
-        }
+        return true
     }
 
     fun didUserDonateForFeature() : Boolean {
-        return checkAllDonatedAccounts() || checkAllDonatedAccountsForMarketplace()
+        return true
     }
     /** Donates finish */
 
@@ -268,27 +251,12 @@ object DonatesManager {
         loadLocalList(context, FILE_NAME_MARKETPLACE, verifiedUserIdsMarketplace)
 
     fun checkAllDonatedAccountsForMarketplace(): Boolean {
-        for (i in 0 until UserConfig.MAX_ACCOUNT_COUNT) {
-            val userConfig = AccountInstance.getInstance(i).userConfig
-            val currentUser = userConfig?.currentUser
-            val userId = currentUser?.id ?: 0L
-
-            if (userConfig != null && userConfig.isClientActivated && userId != 0L) {
-                if (didUserDonateForMarketplace(userId)) {
-                    if (CherrygramCoreConfig.isDevBuild()) println("Account's ID is in the list: $userId")
-                    return true
-                } else {
-                    if (CherrygramCoreConfig.isDevBuild()) println("Account's ID is not in the list: $userId")
-                }
-            }
-        }
-        return false
+        // iGram: all local iGram Pro / marketplace features are free for everyone.
+        return true
     }
 
     fun didUserDonateForMarketplace(userId: Long): Boolean {
-        synchronized(verifiedUserIdsMarketplace) {
-            return verifiedUserIdsMarketplace.contains(userId)
-        }
+        return true
     }
     /** Stars finish */
 
