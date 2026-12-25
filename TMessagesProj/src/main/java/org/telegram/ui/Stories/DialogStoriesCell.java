@@ -458,6 +458,20 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         this.menuItemsOffset = menuItemsOffset;
     }
 
+    private float getEffectiveMenuItemsOffset() {
+        float offset = menuItemsOffset;
+        if (actionBar != null && actionBar.getWidth() > 0) {
+            int halfWidth = actionBar.getWidth() / 2;
+            for (int i = 0; i < actionBar.getChildCount(); i++) {
+                View child = actionBar.getChildAt(i);
+                if (child instanceof TextView && child.getVisibility() == VISIBLE && child.getAlpha() > 0f && child.getWidth() > 0 && child.getLeft() < halfWidth) {
+                    offset = Math.max(offset, child.getRight() + dp(8));
+                }
+            }
+        }
+        return offset;
+    }
+
     public void openStoryForCell(StoryCell cell) {
         openStoryForCell(cell, false);
     }
@@ -691,7 +705,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
         float bottomY = AndroidUtilities.lerp(0, maxY, collapsedProgress1);
         recyclerListView.setTranslationY(bottomY);
         listViewMini.setTranslationY(bottomY);
-        listViewMini.setTranslationX(menuItemsOffset);
+        listViewMini.setTranslationX(getEffectiveMenuItemsOffset());
 
         for (int i = 0; i < viewsDrawInParent.size(); i++) {
             viewsDrawInParent.get(i).drawInParent = false;
@@ -821,7 +835,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                 } else {
                     toX = dp(COLLAPSED_DIS) + dp(COLLAPSED_DIS) * cellCollapsedProgress - AndroidUtilities.dpf2(0.5f) + AndroidUtilities.lerp(dp(COLLAPSED_DIS + COLLAPSED_DIS), 0f, collapsedProgress);
                 }
-                toX += menuItemsOffset;
+                toX += getEffectiveMenuItemsOffset();
                 if (!collapsed) {
                     float dstCellX = 0;
                     if (overscrollProgress > 0) {
